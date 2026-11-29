@@ -172,10 +172,50 @@
 .secao--palco .abas-opcoes span { background: var(--noite2); color: var(--sobre-noite); box-shadow: inset 0 0 0 1px var(--noite-linha); }
 .secao--palco .abas-opcoes label:hover span { background: var(--noite3); }
 .secao--palco .abas-opcoes input:checked + span { background: var(--gelo); color: var(--marinho-900); }
+.abas-opcoes b { font-weight: inherit; }
+.abas-opcoes small { display: none; }
 .abas-painel { display: none; }
-.abas:has(input[value="0"]:checked) > .abas-painel[data-i="0"], .abas:has(input[value="1"]:checked) > .abas-painel[data-i="1"],
-.abas:has(input[value="2"]:checked) > .abas-painel[data-i="2"], .abas:has(input[value="3"]:checked) > .abas-painel[data-i="3"] { display: block; }
-@supports not selector(:has(*)) { .abas-painel[data-i="0"] { display: block; } .abas-opcoes { display: none; } }
+/* só os rádios do próprio nível (> .abas-opcoes): abas dentro de abas não se misturam */
+.abas:has(> .abas-opcoes input[value="0"]:checked) > .abas-painel[data-i="0"], .abas:has(> .abas-opcoes input[value="1"]:checked) > .abas-painel[data-i="1"],
+.abas:has(> .abas-opcoes input[value="2"]:checked) > .abas-painel[data-i="2"], .abas:has(> .abas-opcoes input[value="3"]:checked) > .abas-painel[data-i="3"] { display: block; }
+@supports not selector(:has(*)) { .abas-painel[data-inicial] { display: block; } .abas-opcoes { display: none; } }
+
+/* cargos: uma barra segmentada, cada segmento com o cargo e uma linha de apoio */
+.abas--cargos > .abas-opcoes {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; margin-bottom: 26px;
+  border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); background: var(--panel); overflow: clip;
+}
+.abas--cargos > .abas-opcoes label + label { box-shadow: -1px 0 0 var(--line); }
+.abas--cargos > .abas-opcoes span {
+  display: grid; align-content: center; gap: 3px; min-height: 64px; height: 100%; padding: 10px 18px; border-radius: 0;
+  background: transparent; box-shadow: none; text-align: left;
+}
+.abas--cargos > .abas-opcoes b { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+.abas--cargos > .abas-opcoes small { display: block; font-size: 13px; color: var(--muted); line-height: 1.3; }
+.abas--cargos > .abas-opcoes label:hover span { background: var(--panel2); }
+.abas--cargos > .abas-opcoes input:checked + span { background: var(--tinta); color: var(--sobre-tinta); }
+.abas--cargos > .abas-opcoes input:checked + span small { color: inherit; opacity: 0.78; }
+.abas--cargos > .abas-opcoes input:focus-visible + span { outline-offset: -3px; }
+
+/* anos: uma régua do tempo; o ano escolhido vira um marcador cheio */
+.abas--regua > .abas-opcoes { display: flex; align-items: center; gap: 0; margin: 0 0 20px; }
+.abas--regua > .abas-opcoes .abas-legenda { float: left; margin-right: 18px; padding: 0; font-size: 13px; color: var(--muted); }
+.abas--regua > .abas-opcoes label { flex: 0 0 auto; }
+.abas--regua > .abas-opcoes label + label { margin-left: 48px; }
+.abas--regua > .abas-opcoes label + label::before {   /* o trecho da régua entre dois anos */
+  content: ""; position: absolute; right: calc(100% + 4px); top: 50%; width: 40px; height: 1px; background: var(--line);
+}
+.abas--regua > .abas-opcoes span {
+  gap: 8px; min-height: 34px; padding: 0 12px 0 10px; background: transparent; box-shadow: none; color: var(--muted);
+  font-variant-numeric: tabular-nums; font-size: 15px;
+}
+.abas--regua > .abas-opcoes span::before {
+  content: ""; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor;
+  transition: transform var(--t-hover) var(--ease-out), background-color var(--t-hover) ease;
+}
+.abas--regua > .abas-opcoes label:hover span { background: var(--panel); color: var(--fg); }
+.abas--regua > .abas-opcoes input:checked + span { background: transparent; color: var(--fg); font-weight: 650; }
+.abas--regua > .abas-opcoes input:checked + span::before { background: var(--accent); box-shadow: none; transform: scale(1.3); }
 
 /* ---------- linha do tempo ---------- */
 .linha-tempo { display: block; width: 100%; height: auto; overflow: visible; }

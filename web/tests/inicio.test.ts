@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, custosRecentes, deCada100, escadaPatrimonio, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
+  curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, custosRecentes, deCada100, escadaPatrimonio, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
   instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, propagandaDe100, indicadorXAbstencao, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
   renovacaoDaCasa, resumoAbstencao, serieAbstencaoSeis, TECLAS, tipicosDoCargo, vezesTopoBase, viesProporcionais,
   type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaFontes, type LinhaMedianaQ8, type LinhaPermanencia, type LinhaPropaganda,
@@ -232,6 +232,15 @@ describe("quintosDoAno", () => {
     expect(q[0]).toEqual({ ibge: "x1", classe: "q0" });
     expect(q[4]).toEqual({ ibge: "x5", classe: "q4" });
     expect(quintosDoAno(part, muns, 2018)).toEqual([]);
+  });
+});
+
+describe("anosDe", () => {
+  it("lista os anos sem repetir, do mais antigo ao mais novo, e filtra pelo cargo", () => {
+    const ls = [{ ano: 2024, cargo: "A" }, { ano: 2020, cargo: "A" }, { ano: 2024, cargo: "A" }, { ano: 2018, cargo: "B" }];
+    expect(anosDe(ls)).toEqual([2018, 2020, 2024]);
+    expect(anosDe(ls, "A")).toEqual([2020, 2024]);
+    expect(anosDe(ls, "C")).toEqual([]);
   });
 });
 

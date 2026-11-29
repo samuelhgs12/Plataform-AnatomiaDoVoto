@@ -25,8 +25,8 @@ import type { LinhaResumo } from "@/lib/territorio";
 import {
   curvaCarreira, deCada100, escadaPatrimonio, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
   instrucaoComparada, legendaPorAno, lerRelacao, ORDEM_SECOES, pontoEm, propagandaDe100, quintosDoAno, indicadorXAbstencao, abstencaoPorEstado, custoPorPorte, contrastePortes, custoPorEstado, faltando, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno, sempreCaindo, renovacaoDaCasa,
-  resumoAbstencao, serieAbstencaoSeis, TECLAS, ultimoAnoDo, viesProporcionais,
-  type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaFontes, type LinhaPermanencia, type LinhaPropaganda, type LinhaSucessoQ8,
+  resumoAbstencao, serieAbstencaoSeis, TECLAS, ultimoAnoDo, anosDe, viesProporcionais,
+  type CargoMunicipal, type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaFontes, type LinhaPermanencia, type LinhaPropaganda, type LinhaSucessoQ8,
 } from "@/lib/inicio";
 import "./inicio.css";
 
@@ -106,12 +106,19 @@ export default async function Inicio() {
   const custo = comoObjetos<LinhaCusto>(q1?.custo);
   // P1: cargos municipais comparados entre cidades do mesmo porte (por vaga e por eleitor); deputados, por estado e por eleitor
   const resumoMun = comoObjetos<LinhaResumo>(mun?.resumo);
-  const anoMun = resumoMun.length ? Math.max(...resumoMun.map((l) => l.ano)) : null;
-  const portesPref = anoMun !== null ? custoPorPorte(resumoMun, anoMun, "Prefeito") : [];
-  const portesVer = anoMun !== null ? custoPorPorte(resumoMun, anoMun, "Vereador") : [];
+  const anosMun = anosDe(resumoMun);
+  const anoMun = anosMun.length ? anosMun[anosMun.length - 1] : null;
+  // cada cargo com as eleições que têm dado (do mais antigo ao mais novo); a resposta fala do ano mais novo
+  const custoMun = (cargo: CargoMunicipal) => anosMun.map((ano) => ({ ano, faixas: custoPorPorte(resumoMun, ano, cargo) })).filter((x) => x.faixas.length > 1);
+  const custoDep = (cargo: string) => anosDe(custo, cargo).map((ano) => ({ ano, estados: custoPorEstado(custo, participacao, municipios, ano, cargo) })).filter((x) => x.estados.length > 1);
+  const cargosMun = (["Prefeito", "Vereador"] as const).map((cargo) => ({ cargo, anos: custoMun(cargo) }));
+  const cargosDep = (["Deputado federal", "Deputado estadual"] as const).map((cargo) => ({ cargo, anos: custoDep(cargo) }));
+  const doAno = <T extends { ano: number }>(xs: T[], ano: number | null) => xs.find((x) => x.ano === ano);
+  const portesPref = doAno(cargosMun[0].anos, anoMun)?.faixas ?? [];
+  const portesVer = doAno(cargosMun[1].anos, anoMun)?.faixas ?? [];
   const contraste = contrastePortes(portesPref), contrasteVer = contrastePortes(portesVer);
-  const anoDep = ultimoAnoDo(custo, "Deputado federal");
-  const estadosDep = anoDep !== null ? custoPorEstado(custo, participacao, municipios, anoDep, "Deputado federal") : [];
+  const anoAntes = anosMun.length > 1 ? anosMun[anosMun.length - 2] : null;   // a eleição municipal anterior, para comparar
+  const contrasteAntes = contrastePortes(doAno(cargosMun[0].anos, anoAntes)?.faixas ?? []);
 
   // ---------- P2: patrimônio ----------
   const decis = comoObjetos<LinhaDecil>(q2?.pat_decis);
@@ -233,41 +240,61 @@ export default async function Inicio() {
           {contrasteVer && contrasteVer.menor.porEleitor < contrasteVer.maior.porEleitor && (
             <p>Com vereador acontece o contrário: por eleitor, o gasto sobe com o tamanho da cidade, de {porEleitor(contrasteVer.menor.porEleitor)} para {porEleitor(contrasteVer.maior.porEleitor)}.</p>
           )}
+          {contrasteAntes && <p>Em {anoAntes}, a vaga de prefeito nas maiores cidades custava {Math.round(contrasteAntes.vezesVaga)} vezes a das menores. Os valores são os da época, sem correção pela inflação: compare a proporção entre os portes, não os reais de um ano com os de outro.</p>}
         </>}
-        origem={`TSE, prestação de contas final e eleitorado apto · ${anoMun ?? ""}, cidades com gasto declarado · valores da época`}
+        origem={`TSE, prestação de contas final e eleitorado apto · ${anosMun.length ? `${anosMun[0]}–${anosMun[anosMun.length - 1]}` : ""}, cidades com gasto declarado · valores da época`}
         acao={{ rotulo: "Comparar a sua cidade com as do mesmo porte", href: "/mapa?ver=dinheiro#mapa" }}
         grafico={portesPref.length > 1 && (
-          <Abas nome="custo" legenda="Cargo do custo da cadeira" itens={[
-            { cargo: "Prefeito", faixas: portesPref },
-            { cargo: "Vereador", faixas: portesVer },
-          ].filter((x) => x.faixas.length > 1).map((x) => ({
-            rotulo: `${x.cargo} ${anoMun}`,
-            conteudo: (
-              <figure className="grafico">
-                <DoisPaineis
-                  titulos={["Gasto por vaga", "Gasto por eleitor"]}
-                  linhas={x.faixas.map((f) => ({
-                    chave: f.chave, rotulo: f.rotulo.replace(" eleitores", ""), sub: `${inteiro(f.cidades)} cidades`,
-                    a: f.porVaga, aTexto: reais(f.porVaga), b: f.porEleitor, bTexto: porEleitor(f.porEleitor), faixa: [f.p10, f.p90],
-                  }))}
-                  descricao={`${x.cargo}, ${anoMun}, cidades agrupadas pelo eleitorado. ${x.faixas.map((f) => `${f.rotulo}: ${reais(f.porVaga)} por vaga e ${porEleitor(f.porEleitor)} por eleitor`).join("; ")}.`}
-                />
-                <p className="dp-nota"><span className="dp-n-marca">cidade típica do grupo</span><span className="dp-n-faixa">onde fica a maioria das cidades (do 10º ao 90º percentil)</span></p>
-              </figure>
-            ),
-          })).concat(estadosDep.length > 1 ? [{
-            rotulo: `Deputado federal ${anoDep}`,
-            conteudo: (
-              <figure className="grafico">
-                <DoisPaineis
-                  titulos={["Gasto por vaga", "Gasto por eleitor"]}
-                  linhas={estadosDep.map((e) => ({ chave: e.uf, rotulo: NOME_UF[e.uf] ?? e.uf, a: e.porVaga, aTexto: reais(e.porVaga), b: e.porEleitor, bTexto: porEleitor(e.porEleitor) }))}
-                  descricao={`Deputado federal, ${anoDep}, por estado: ${estadosDep.map((e) => `${NOME_UF[e.uf] ?? e.uf}, ${reais(e.porVaga)} por vaga e ${porEleitor(e.porEleitor)} por eleitor`).join("; ")}.`}
-                />
-                <p className="dp-nota"><span>As vagas de cada estado dependem da população, com mínimo de 8 e máximo de 70 deputados: estados com poucos eleitores têm mais vagas por eleitor.{faltando(UFS_PROJETO, estadosDep).length > 0 && <> Sem prestação de contas de {anoDep} na base: {lista(faltando(UFS_PROJETO, estadosDep).map((u) => NOME_UF[u] ?? u))}.</>}</span></p>
-              </figure>
-            ),
-          }] : [])} />
+          // dois níveis: o cargo (barra segmentada) e, dentro dele, a eleição (régua do tempo, a mais nova marcada)
+          <Abas nome="custo" variante="cargos" legenda="Cargo do custo da cadeira" itens={[
+            ...cargosMun.filter((c) => c.anos.length).map((c) => ({
+              rotulo: c.cargo, sub: c.cargo === "Prefeito" ? "1 vaga por cidade · por porte" : "de 9 a 55 vagas · por porte",
+              conteudo: (
+                <Abas nome={`custo-${c.cargo}`} variante="regua" legenda="Eleição" inicial={c.anos.length - 1} itens={c.anos.map(({ ano, faixas }) => ({
+                  rotulo: String(ano),
+                  conteudo: (
+                    <figure className="grafico">
+                      <DoisPaineis
+                        titulos={["Gasto por vaga", "Gasto por eleitor"]}
+                        linhas={faixas.map((f) => ({
+                          chave: f.chave, rotulo: f.rotulo.replace(" eleitores", ""), sub: `${inteiro(f.cidades)} cidades`,
+                          a: f.porVaga, aTexto: reais(f.porVaga), b: f.porEleitor, bTexto: porEleitor(f.porEleitor), faixa: [f.p10, f.p90],
+                        }))}
+                        descricao={`${c.cargo}, ${ano}, cidades agrupadas pelo eleitorado. ${faixas.map((f) => `${f.rotulo}: ${reais(f.porVaga)} por vaga e ${porEleitor(f.porEleitor)} por eleitor`).join("; ")}.`}
+                      />
+                      <p className="dp-nota"><span className="dp-n-marca">cidade típica do grupo</span><span className="dp-n-faixa">onde fica a maioria das cidades (do 10º ao 90º percentil)</span></p>
+                    </figure>
+                  ),
+                }))} />
+              ),
+            })),
+            ...cargosDep.filter((c) => c.anos.length).map((c) => ({
+              rotulo: c.cargo, sub: "por estado",
+              conteudo: (
+                <Abas nome={`custo-${c.cargo}`} variante="regua" legenda="Eleição" inicial={c.anos.length - 1} itens={c.anos.map(({ ano, estados }) => {
+                  const semContas = faltando(UFS_PROJETO, estados);
+                  return {
+                    rotulo: String(ano),
+                    conteudo: (
+                      <figure className="grafico">
+                        <DoisPaineis
+                          titulos={["Gasto por vaga", "Gasto por eleitor"]}
+                          linhas={estados.map((e) => ({ chave: e.uf, rotulo: NOME_UF[e.uf] ?? e.uf, a: e.porVaga, aTexto: reais(e.porVaga), b: e.porEleitor, bTexto: porEleitor(e.porEleitor) }))}
+                          descricao={`${c.cargo}, ${ano}, por estado: ${estados.map((e) => `${NOME_UF[e.uf] ?? e.uf}, ${reais(e.porVaga)} por vaga e ${porEleitor(e.porEleitor)} por eleitor`).join("; ")}.`}
+                        />
+                        <p className="dp-nota"><span>
+                          {c.cargo === "Deputado federal"
+                            ? "As vagas de cada estado dependem da população, com mínimo de 8 e máximo de 70 deputados: estados com poucos eleitores têm mais vagas por eleitor."
+                            : "As vagas de cada Assembleia seguem as da Câmara: o triplo da bancada até 36 cadeiras, e daí uma a mais por deputado federal acima de 12. Estados com poucos eleitores têm mais vagas por eleitor."}
+                          {semContas.length > 0 && <> Sem prestação de contas de {ano} na base: {lista(semContas.map((u) => NOME_UF[u] ?? u))}.</>}
+                        </span></p>
+                      </figure>
+                    ),
+                  };
+                })} />
+              ),
+            })),
+          ]} />
         )}
       />
     ),

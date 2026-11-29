@@ -354,6 +354,11 @@ export function ultimoAnoDo(linhas: { ano: number; cargo: string }[], cargo: str
   return maior;
 }
 
+/** Os anos que aparecem nas linhas (só as do cargo, se ele for dado), do mais antigo ao mais novo. */
+export function anosDe(linhas: { ano: number; cargo?: string }[], cargo?: string): number[] {
+  return [...new Set(linhas.filter((l) => cargo === undefined || l.cargo === cargo).map((l) => l.ano))].sort((a, b) => a - b);
+}
+
 // ---------- os achados mais fortes de P1, P8 e do plenário ----------
 
 /** O gasto por vaga do cargo em cada eleição com dados (seis estados), do mais antigo ao mais novo. */
