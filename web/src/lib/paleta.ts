@@ -26,14 +26,15 @@ export const GRUPOS: { tipo: TipoItem; rotulo: string }[] = [
 ];
 
 const PAGINAS: ItemPaleta[] = [
-  { tipo: "pagina", titulo: "Mapa da abstenção", detalhe: "Página inicial", href: "/#mapa" },
-  { tipo: "pagina", titulo: "Mapa do voto de legenda", detalhe: "Página inicial", href: "/?ver=legenda#mapa" },
-  { tipo: "pagina", titulo: "Mapa do gasto por vaga", detalhe: "Página inicial · dinheiro das campanhas", href: "/?ver=dinheiro#mapa" },
+  { tipo: "pagina", titulo: "Início", detalhe: "As perguntas do projeto, respondidas", href: "/" },
+  { tipo: "pagina", titulo: "Mapa da abstenção", detalhe: "Mapa", href: "/mapa" },
+  { tipo: "pagina", titulo: "Mapa do voto de legenda", detalhe: "Mapa", href: "/mapa?ver=legenda#mapa" },
+  { tipo: "pagina", titulo: "Mapa do gasto por vaga", detalhe: "Mapa · dinheiro das campanhas", href: "/mapa?ver=dinheiro#mapa" },
   { tipo: "pagina", titulo: "Candidatos", detalhe: "Listagem por eleição", href: "/candidatos" },
   { tipo: "pagina", titulo: "Legislativo", detalhe: "Senado, Câmara e Assembleias: viés, custo e renovação", href: "/legislativo" },
-  { tipo: "pagina", titulo: "Mapa: patrimônio elege?", detalhe: "Página inicial · patrimônio e voto", href: "/?ver=dinheiro&pintar=voto#mapa" },
-  { tipo: "pagina", titulo: "Mapa do dinheiro público", detalhe: "Página inicial · fundos eleitoral e partidário", href: "/?ver=dinheiro&pintar=publico#mapa" },
-  { tipo: "pagina", titulo: "Mapa da propaganda", detalhe: "Página inicial · onde se investe em propaganda", href: "/?ver=dinheiro&pintar=propaganda#mapa" },
+  { tipo: "pagina", titulo: "Mapa: patrimônio elege?", detalhe: "Mapa · patrimônio e voto", href: "/mapa?ver=dinheiro&pintar=voto#mapa" },
+  { tipo: "pagina", titulo: "Mapa do dinheiro público", detalhe: "Mapa · fundos eleitoral e partidário", href: "/mapa?ver=dinheiro&pintar=publico#mapa" },
+  { tipo: "pagina", titulo: "Mapa da propaganda", detalhe: "Mapa · onde se investe em propaganda", href: "/mapa?ver=dinheiro&pintar=propaganda#mapa" },
   { tipo: "pagina", titulo: "Sobre os dados", detalhe: "Fonte, escopo e privacidade", href: "/sobre" },
 ];
 
@@ -45,8 +46,8 @@ export function indicePaleta(municipios: [number, string, string][]): ItemPaleta
   const ufs = [...new Set(municipios.map(([, , uf]) => uf))].sort();
   return [
     ...PAGINAS,
-    ...ufs.map((uf): ItemPaleta => ({ tipo: "estado", titulo: NOME_UF[uf] ?? uf, detalhe: `Estado · ${uf}`, href: `/?uf=${uf}#mapa` })),
-    ...municipios.map(([id, nome, uf]): ItemPaleta => ({ tipo: "municipio", titulo: nome, detalhe: `Município · ${uf}`, href: `/?uf=${uf}&mun=${id}#mapa` })),
+    ...ufs.map((uf): ItemPaleta => ({ tipo: "estado", titulo: NOME_UF[uf] ?? uf, detalhe: `Estado · ${uf}`, href: `/mapa?uf=${uf}#mapa` })),
+    ...municipios.map(([id, nome, uf]): ItemPaleta => ({ tipo: "municipio", titulo: nome, detalhe: `Município · ${uf}`, href: `/mapa?uf=${uf}&mun=${id}#mapa` })),
   ];
 }
 

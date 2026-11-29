@@ -148,7 +148,7 @@ export function hrefMapaDinheiro(
   if (n.pintar === "voto" && n.lista && n.lista !== "ricos" && listaDe(String(n.lista)) === n.lista) p.set("lista", String(n.lista));
   if (n.ord && n.ord !== "votos" && ORDENS_CANDIDATOS.some((o) => o.chave === n.ord)) p.set("ord", String(n.ord));
   if (n.quem === "eleitos") p.set("quem", "eleitos");
-  return `/?${p}#${ancora}`;
+  return `/mapa?${p}#${ancora}`;
 }
 
 /**

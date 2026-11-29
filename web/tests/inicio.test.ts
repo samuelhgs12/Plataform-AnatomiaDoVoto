@@ -1,0 +1,277 @@
+import { describe, expect, it } from "vitest";
+import {
+  curvaCarreira, custoPorVaga, sempreCaindo, quintosDoAno, ultimoAnoDo, custosRecentes, deCada100, escadaPatrimonio, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
+  instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, propagandaDe100, indicadorXAbstencao, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
+  renovacaoDaCasa, resumoAbstencao, serieAbstencaoSeis, TECLAS, tipicosDoCargo, vezesTopoBase, viesProporcionais,
+  type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaFontes, type LinhaMedianaQ8, type LinhaPermanencia, type LinhaPropaganda,
+} from "../src/lib/inicio";
+import type { LinhaParticipacao, LinhaIndicador } from "../src/lib/abstencao";
+import type { LinhaLegenda } from "../src/lib/legenda";
+import type { LinhaCadeira } from "../src/lib/legislativo";
+import type { LinhaEleitorado, LinhaVies, LinhaVotados } from "../src/lib/vies";
+
+describe("TECLAS e ORDEM_SECOES", () => {
+  it("dez teclas, uma por pergunta, e toda seção aparece uma vez", () => {
+    expect(TECLAS.map((t) => t.tecla).join("")).toBe("1234567890");
+    expect(new Set(ORDEM_SECOES).size).toBe(ORDEM_SECOES.length);
+    for (const t of TECLAS) expect(ORDEM_SECOES).toContain(t.id);
+  });
+});
+
+describe("deCada100", () => {
+  it("arredonda e não zera o que é pequeno", () => {
+    expect(deCada100(0.219)).toBe("22");
+    expect(deCada100(0.003)).toBe("menos de 1");
+    expect(deCada100(0)).toBe("0");
+  });
+});
+
+describe("maioresRestos", () => {
+  it("soma exatamente o total", () => {
+    const r = maioresRestos([1, 1, 1]);
+    expect(r.reduce((s, n) => s + n, 0)).toBe(100);
+    expect(r).toEqual([34, 33, 33]);
+  });
+  it("sem nada, tudo zero", () => expect(maioresRestos([0, 0])).toEqual([0, 0]));
+});
+
+describe("ladoProporcional", () => {
+  it("a área (não o lado) é proporcional", () => {
+    expect(ladoProporcional(25, 100, 100)).toBe(50);
+    expect(ladoProporcional(0, 100, 100)).toBe(0);
+  });
+});
+
+const p = (o: Partial<LinhaParticipacao>): LinhaParticipacao => ({ id_municipio: 1, ano: 2022, aptos: 100, comparecimento: 80, abstencoes: 20, brancos: 0, nulos: 0, ...o });
+
+describe("serieAbstencaoSeis e resumoAbstencao", () => {
+  it("soma antes de dividir e marca os anos municipais", () => {
+    const s = serieAbstencaoSeis([p({ ano: 2020, aptos: 100, abstencoes: 10 }), p({ ano: 2020, id_municipio: 2, aptos: 300, abstencoes: 90 }), p({ ano: 2022 })]);
+    expect(s).toEqual([
+      { ano: 2020, taxa: 0.25, abstencoes: 100, aptos: 400, municipal: true },
+      { ano: 2022, taxa: 0.2, abstencoes: 20, aptos: 100, municipal: false },
+    ]);
+    const r = resumoAbstencao(s)!;
+    expect(r.primeiro.ano).toBe(2020);
+    expect(r.ultimo.ano).toBe(2022);
+    expect(r.maior.ano).toBe(2020);
+  });
+  it("sem série, null", () => expect(resumoAbstencao([])).toBeNull());
+});
+
+describe("indicadorXAbstencao", () => {
+  const part = [1, 2, 3].map((id) => p({ id_municipio: id, abstencoes: 10 * id }));
+  const ind: LinhaIndicador[] = [1, 2, 3].flatMap((id) => [
+    { id_municipio: id, censo: 2022, indicador: "t_analf18m", valor: id * 5 },
+    { id_municipio: id, censo: 2010, indicador: "t_analf18m", valor: 100 - id },
+  ]);
+  it("usa o Censo do ano da eleição", () => {
+    expect(indicadorXAbstencao(part, ind, 2022, "t_analf18m")).toEqual({ r: expect.closeTo(1), n: 3, ano: 2022, censo: 2022 });
+    expect(indicadorXAbstencao(part.map((l) => ({ ...l, ano: 2010 })), ind, 2010, "t_analf18m")?.r).toBeCloseTo(-1);
+  });
+  it("fora dos anos em volta de um Censo, null", () => expect(indicadorXAbstencao(part.map((l) => ({ ...l, ano: 2018 })), ind, 2018, "t_analf18m")).toBeNull());
+});
+
+describe("abstencaoPorEstado e distanciaEstados", () => {
+  it("soma por estado antes de dividir", () => {
+    const muns = [{ id_municipio: 1, cod_ibge: "1", nome: "", uf: "RJ" }, { id_municipio: 2, cod_ibge: "2", nome: "", uf: "RJ" }, { id_municipio: 3, cod_ibge: "3", nome: "", uf: "AP" }];
+    const e = abstencaoPorEstado([p({ id_municipio: 1, abstencoes: 10 }), p({ id_municipio: 2, aptos: 300, abstencoes: 90 }), p({ id_municipio: 3, abstencoes: 15 }), p({ ano: 2018 })], muns, 2022);
+    expect(e).toEqual([{ uf: "AP", taxa: 0.15 }, { uf: "RJ", taxa: 0.25 }]);
+    expect(distanciaEstados(e)).toBeCloseTo(0.1);
+    expect(distanciaEstados([])).toBeNull();
+  });
+});
+
+const c = (o: Partial<LinhaCusto>): LinhaCusto => ({ ano: 2022, cargo: "Deputado federal", uf: "MG", vagas: 10, gasto_total: 1000, ...o });
+
+describe("custoPorVaga e custosRecentes", () => {
+  it("soma estados e ignora as linhas sem estado", () => {
+    expect(custoPorVaga([c({}), c({ uf: "RJ", vagas: 30, gasto_total: 3000 }), c({ uf: null, vagas: 40, gasto_total: 4000 })], 2022, "Deputado federal"))
+      .toEqual({ gasto: 4000, vagas: 40, porVaga: 100 });
+    expect(custoPorVaga([], 2022, "Vereador")).toBeNull();
+  });
+  it("usa o ano mais recente de cada cargo e ordena do mais barato", () => {
+    const r = custosRecentes([c({ ano: 2018 }), c({ ano: 2022, gasto_total: 5000 }), c({ ano: 2024, cargo: "Vereador", gasto_total: 50 })], ["Deputado federal", "Vereador", "Senador"]);
+    expect(r).toEqual([{ cargo: "Vereador", ano: 2024, porVaga: 5, vagas: 10 }, { cargo: "Deputado federal", ano: 2022, porVaga: 500, vagas: 10 }]);
+  });
+});
+
+const d = (o: Partial<LinhaDecil>): LinhaDecil => ({ ano: 2022, cargo: "Deputado federal", uf: "MG", tinha_cargo: false, decil: 1, candidatos: 10, eleitos: 1, ...o });
+
+describe("escadaPatrimonio e vezesTopoBase", () => {
+  it("soma estados e quem tinha o cargo; sem bens à parte", () => {
+    const e = escadaPatrimonio([d({}), d({ uf: "RJ", tinha_cargo: true, candidatos: 10, eleitos: 1 }), d({ decil: 10, eleitos: 4 }), d({ decil: 0, candidatos: 50, eleitos: 0 })], 2022, "Deputado federal");
+    expect(e.semBens).toEqual({ decil: 0, candidatos: 50, eleitos: 0, taxa: 0 });
+    expect(e.degraus).toEqual([{ decil: 1, candidatos: 20, eleitos: 2, taxa: 0.1 }, { decil: 10, candidatos: 10, eleitos: 4, taxa: 0.4 }]);
+    expect(vezesTopoBase(e.degraus)).toBeCloseTo(4);
+  });
+  it("sem a base, sem razão", () => expect(vezesTopoBase([{ decil: 10, candidatos: 1, eleitos: 1, taxa: 1 }])).toBeNull());
+});
+
+const f = (o: Partial<LinhaFontes>): LinhaFontes => ({ ano: 2022, cargo: "Vereador", eleito: true, fundo_eleitoral: 60, fundo_partidario: 20, doacoes_pessoas: 10, recursos_proprios: 5, outros_privados: 5, ...o });
+
+describe("fundosPorGrupo", () => {
+  it("público = Fundo Eleitoral + Partidário; o resto é privado", () => {
+    const r = fundosPorGrupo([f({}), f({ eleito: false, fundo_eleitoral: 0, fundo_partidario: 50 })], 2022)!;
+    expect(r.eleitos).toEqual({ publico: 80, privado: 20, parte: 0.8 });
+    expect(r.naoEleitos.parte).toBeCloseTo(50 / 70);
+  });
+  it("ano sem linhas, null", () => expect(fundosPorGrupo([f({})], 2018)).toBeNull());
+});
+
+const m = (o: Partial<LinhaMedianaQ8>): LinhaMedianaQ8 => ({ ano: 2022, cargo: "Deputado federal", uf: null, eleito: true, mediana_total: 1000, mediana_publico: 800, mediana_privado: 200, ...o });
+
+describe("tipicosDoCargo", () => {
+  it("usa só a linha dos seis estados juntos", () => {
+    const r = tipicosDoCargo([m({}), m({ eleito: false, mediana_total: 50 }), m({ uf: "MG", eleito: false, mediana_total: 1 })], 2022, "Deputado federal")!;
+    expect(r.vezes).toBe(20);
+    expect(r.naoEleito.total).toBe(50);
+  });
+  it("sem um dos grupos, null", () => expect(tipicosDoCargo([m({})], 2022, "Deputado federal")).toBeNull());
+});
+
+const g = (o: Partial<LinhaPropaganda>): LinhaPropaganda => ({ ano: 2024, cargo: "Vereador", uf: null, grupo: "propaganda_fisica", soma_centavos: 330, despesas_centavos: 1000, ...o });
+
+describe("propagandaDe100", () => {
+  it("três tipos e o resto somam 100", () => {
+    const r = propagandaDe100([g({}), g({ grupo: "propaganda_digital", soma_centavos: 61 }), g({ grupo: "propaganda_audiovisual", soma_centavos: 26 }), g({ uf: "MG", soma_centavos: 999 })], 2024, "Vereador")!;
+    expect(r.map((x) => x.de100)).toEqual([33, 3, 6, 58]);
+    expect(r.reduce((s, x) => s + x.de100, 0)).toBe(100);
+  });
+  it("sem despesas, null", () => expect(propagandaDe100([], 2024, "Vereador")).toBeNull());
+});
+
+const leg = (o: Partial<LinhaLegenda>): LinhaLegenda => ({ ano: 2018, cargo: "Deputado federal", uf: "MG", numero: 10, partido: "A", votos_nominais: 90, votos_legenda: 10, eleitos: 0, ...o });
+
+describe("legendaPorAno", () => {
+  it("legenda ÷ (legenda + nominais), por ano", () => {
+    expect(legendaPorAno([leg({}), leg({ uf: "RJ", votos_nominais: 190, votos_legenda: 10 }), leg({ ano: 2020, votos_legenda: 5, votos_nominais: 95 })])).toEqual([
+      { ano: 2018, parte: 20 / 300, legenda: 20, municipal: false },
+      { ano: 2020, parte: 0.05, legenda: 5, municipal: true },
+    ]);
+  });
+});
+
+const cad = (o: Partial<LinhaCadeira>): LinhaCadeira => ({
+  ano: 2022, casa: "camara", uf: "MG", ano_eleicao: 2022, id_candidato: 1, id_candidatura: 1, nome: "X", sigla: "A",
+  score: 0, erro_padrao: null, fonte: null, gasto: null, renovacao: "estreante", ...o,
+});
+
+describe("renovacaoDaCasa", () => {
+  it("conta e ordena em blocos", () => {
+    const r = renovacaoDaCasa([cad({}), cad({ renovacao: "reeleito" }), cad({ renovacao: "ja_eleito" }), cad({ casa: "senado" }), cad({ ano: 2018 })], 2022, "camara");
+    expect(r.total).toBe(3);
+    expect(r.contagem).toEqual({ reeleito: 1, ja_eleito: 1, estreante: 1 });
+    expect(r.ordem).toEqual(["reeleito", "ja_eleito", "estreante"]);
+  });
+});
+
+const pm = (o: Partial<LinhaPermanencia>): LinhaPermanencia => ({ turma: 2000, anos_desde_estreia: 0, estreou_eleito: true, n_turma: 10, ainda_candidato: 10, ainda_eleito: 10, ...o });
+
+describe("curvaCarreira e pontoEm", () => {
+  it("separa quem estreou eleito e soma os grupos", () => {
+    const r = curvaCarreira([pm({}), pm({ anos_desde_estreia: 10, ainda_candidato: 5, ainda_eleito: 2 }), pm({ estreou_eleito: false, ainda_eleito: 0 }), pm({ turma: 1998 })], 2000);
+    expect(r.nEleitos).toBe(10);
+    expect(r.eleitos).toEqual([{ anos: 0, candidato: 1, eleito: 1 }, { anos: 10, candidato: 0.5, eleito: 0.2 }]);
+    expect(r.naoEleitos).toEqual([{ anos: 0, candidato: 1, eleito: 0 }]);
+    expect(pontoEm(r.eleitos, 9)?.anos).toBe(10);
+    expect(pontoEm([], 9)).toBeNull();
+  });
+});
+
+describe("instrucaoComparada", () => {
+  it("partes dos quatro graus, eleitos e população", () => {
+    const r = instrucaoComparada(
+      [{ ano: 2024, cargo: "Vereador", uf: "MG", cod_ibge: "1", nivel: 4, eleitos: 1 }, { ano: 2024, cargo: "Prefeito", uf: "MG", cod_ibge: "1", nivel: 3, eleitos: 1 }],
+      [{ uf: "MG", cod_ibge: "1", nivel: 1, populacao: 3 }, { uf: "MG", cod_ibge: "1", nivel: 4, populacao: 1 }], 2024)!;
+    expect(r.eleitos).toEqual([0, 0, 0.5, 0.5]);
+    expect(r.populacao).toEqual([0.75, 0, 0, 0.25]);
+    expect(r.nEleitos).toBe(2);
+    expect(instrucaoComparada([], [], 2024)).toBeNull();
+  });
+});
+
+const el = (o: Partial<LinhaEleitorado>): LinhaEleitorado => ({ ano: 2024, uf: "MG", cod_ibge: "1", eleitores: 100, soma_idade: 4500, jovens: 20, idosos: 25, ...o });
+const vo = (o: Partial<LinhaVotados>): LinhaVotados => ({ ano: 2024, cargo: "Vereador", uf: "MG", cod_ibge: "1", votos: 100, votos_idade: 100, soma_idade: 4500, votos_jovem: 0, ...o });
+
+describe("idadeDoEleitorado e idadeXVotados", () => {
+  it("idade média e partes por ano", () => {
+    expect(idadeDoEleitorado([el({}), el({ cod_ibge: "2", soma_idade: 5500 })])).toEqual([{ ano: 2024, media: 50, jovens: 0.2, idosos: 0.25 }]);
+  });
+  it("correlação entre as duas idades nos municípios", () => {
+    const els = ["1", "2", "3"].map((c, i) => el({ cod_ibge: c, soma_idade: 4000 + i * 500 }));
+    const vos = ["1", "2", "3"].map((c, i) => vo({ cod_ibge: c, soma_idade: 4000 + i * 300 }));
+    expect(idadeXVotados(els, vos, 2024, "Vereador")).toEqual({ r: expect.closeTo(1), n: 3 });
+  });
+  it("lerRelacao", () => {
+    expect(lerRelacao(0.05)).toBe("quase nenhuma relação");
+    expect(lerRelacao(0.33)).toBe("relação moderada");
+  });
+});
+
+describe("viesProporcionais e fmtScore", () => {
+  it("deputado federal e vereador, com sinal", () => {
+    const linhas: LinhaVies[] = [
+      { ano: 2018, cargo: "Deputado federal", uf: "MG", cod_ibge: "1", votos: 10, votos_score: 10, soma_score: 200 },
+      { ano: 2020, cargo: "Vereador", uf: "MG", cod_ibge: "1", votos: 10, votos_score: 10, soma_score: -50 },
+    ];
+    const s = viesProporcionais(linhas);
+    expect(s.map((x) => x.cargo)).toEqual(["Deputado federal", "Vereador"]);
+    expect(s[0].pontos).toEqual([{ ano: 2018, score: 20 }]);
+    expect(fmtScore(13.84)).toBe("+13,8");
+    expect(fmtScore(-5.5)).toBe("−5,5");
+    expect(fmtScore(0)).toBe("0,0");
+  });
+});
+
+describe("quintosDoAno", () => {
+  it("põe cada município no quinto da abstenção do ano, pelo código do IBGE", () => {
+    const muns = [1, 2, 3, 4, 5].map((id) => ({ id_municipio: id, cod_ibge: `x${id}`, nome: "", uf: "MG" }));
+    const part = [1, 2, 3, 4, 5].map((id) => p({ id_municipio: id, abstencoes: id * 10 }));
+    const q = quintosDoAno(part, muns, 2022);
+    expect(q[0]).toEqual({ ibge: "x1", classe: "q0" });
+    expect(q[4]).toEqual({ ibge: "x5", classe: "q4" });
+    expect(quintosDoAno(part, muns, 2018)).toEqual([]);
+  });
+});
+
+describe("ultimoAnoDo", () => {
+  it("o ano mais novo do cargo", () => {
+    expect(ultimoAnoDo([{ ano: 2018, cargo: "A" }, { ano: 2022, cargo: "A" }, { ano: 2026, cargo: "B" }], "A")).toBe(2022);
+    expect(ultimoAnoDo([], "A")).toBeNull();
+  });
+});
+
+describe("custoNoTempo", () => {
+  it("um ponto por eleição com dados, em ordem", () => {
+    expect(custoNoTempo([c({ ano: 2022 }), c({ ano: 2018, gasto_total: 500 }), c({ ano: 2018, uf: null, gasto_total: 9e9 }), c({ cargo: "Vereador" })], "Deputado federal"))
+      .toEqual([{ ano: 2018, porVaga: 50 }, { ano: 2022, porVaga: 100 }]);
+  });
+});
+
+const s = (o: Partial<LinhaSucessoQ8>): LinhaSucessoQ8 => ({ ano: 2022, cargo: "Deputado federal", uf: "MG", faixa: 4, candidaturas: 10, eleitos: 2, ...o });
+
+describe("sucessoPorFaixa e maiorForaDoTopo", () => {
+  it("soma estados, tira quem não prestou contas e ordena as faixas", () => {
+    const r = sucessoPorFaixa([s({}), s({ uf: "RJ", eleitos: 3 }), s({ faixa: 1, eleitos: 0 }), s({ faixa: 0, eleitos: 1 }), s({ faixa: -1, eleitos: 9 }), s({ uf: null, eleitos: 99 })], 2022, "Deputado federal");
+    expect(r.map((x) => x.faixa)).toEqual([0, 1, 4]);
+    expect(r[2]).toEqual({ faixa: 4, candidaturas: 20, eleitos: 5, taxa: 0.25 });
+    expect(maiorForaDoTopo(r)).toBeCloseTo(0.1);
+    expect(maiorForaDoTopo([])).toBeNull();
+  });
+});
+
+describe("estreantesPorAno", () => {
+  it("a parte de estreantes da casa em cada ano", () => {
+    const r = estreantesPorAno([cad({ ano: 2018 }), cad({ ano: 2018, renovacao: "reeleito" }), cad({ ano: 2022, renovacao: "reeleito" }), cad({ casa: "senado" })], "camara");
+    expect(r).toEqual([{ ano: 2018, total: 2, estreantes: 1, parte: 0.5 }, { ano: 2022, total: 1, estreantes: 0, parte: 0 }]);
+  });
+});
+
+describe("sempreCaindo", () => {
+  it("só quando cai a cada passo", () => {
+    expect(sempreCaindo([{ parte: 0.3 }, { parte: 0.2 }, { parte: 0.1 }])).toBe(true);
+    expect(sempreCaindo([{ parte: 0.3 }, { parte: 0.4 }, { parte: 0.1 }])).toBe(false);
+    expect(sempreCaindo([{ parte: 0.3 }])).toBe(false);
+  });
+});

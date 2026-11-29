@@ -17,12 +17,16 @@ componentes recebem os dados prontos e só montam o HTML/SVG.
   em `src/lib/legenda.ts`). O resultado fica no cache da API e do Next (dados históricos).
 - Na página (componente de servidor, `async`): `await lerAnalise("q5", ["legenda"])` (`src/lib/api.ts`, devolve `null`
   se a API não responder) → `comoObjetos<Linha>(dados.tabela)` → função de `src/lib/<assunto>.ts`.
-- Se a tabela faltar, mostre o `card aviso` dizendo que a API não respondeu (veja a camada Legenda em `app/page.tsx`).
+- Se a tabela faltar, mostre o `card aviso` dizendo que a API não respondeu (veja `Secao` em `app/page.tsx` ou a camada Legenda em `app/mapa/page.tsx`).
 - O texto de metodologia ("Como calculamos", fonte, limites) mora só em `src/lib/metodologia.ts`: a página da análise e a
   `/sobre` leem de lá (`METODOLOGIA.<id>.calculo`). Mudou a regra no `.sql`? Mude o texto ali, não na página.
-- Exceção provisória: o mapa da página inicial ainda é JSON estático (`pipeline/export_static.py` → `web/public/data/mapa.json`,
+- Exceção provisória: o mapa (`/mapa`) e a abertura da página inicial ainda leem JSON estático (`pipeline/export_static.py` → `web/public/data/mapa.json`,
   lido com `lerEstatico("mapa")` de `src/lib/data.ts`; tabelas `municipios`, `participacao`, `indicadores` e `dicionario`, as duas últimas com a coluna `censo` (2010 ou 2022: `censoDoAno`),
   tipos em `src/lib/abstencao.ts`), porque parte dos dados ainda vem do TSE, fora do banco (decisão 10).
+- Página inicial (`/`, `app/page.tsx`): uma seção por pergunta do dossiê (pergunta, resposta, gráfico, origem e o link para a
+  tela completa), na ordem de `ORDEM_SECOES`; toda conta em `src/lib/inicio.ts` (testes em `tests/inicio.test.ts`), gráficos
+  em `components/inicio/` e estilo em `app/inicio.css`. O mapa mora em `/mapa`; `next.config.mjs` redireciona `/` com
+  parâmetro do mapa (`?ver=`, `?uf=`, `?cand=`…) para `/mapa`, e todo link novo do mapa deve começar com `/mapa`.
 - O que é **por candidatura** não é análise: fica no perfil (`candidato/[id]`), com um endpoint por bloco em
   `/api/candidaturas/<id>/...` e a mesma campanha escolhida (`?campanha=<id_candidatura>`) em todos os blocos. A evolução
   do patrimônio é da pessoa, não de uma campanha: `/api/candidatos/<id>/patrimonio` → `evolucaoPatrimonio`
@@ -32,10 +36,10 @@ componentes recebem os dados prontos e só montam o HTML/SVG.
   o perfil lê `referencia` e, só quando o grupo (cargo + ano + UF) tem menos de 30 campanhas, `parcelas`, para tirar a
   própria campanha da típica.
 - Pergunta 2 na camada Dinheiro do mapa (`?ver=dinheiro&pintar=voto`, `?semcargo=1` tira quem já tinha o cargo, `?lista=ricos|perderam|menos`):
-  `VisaoPatrimonio` (escolhida em `app/page.tsx`; as outras perguntas são a `VisaoDinheiro`), tabelas `pat_*` da q2 (estado) ou, numa cidade, a lista de candidatos
+  `VisaoPatrimonio` (escolhida em `app/mapa/page.tsx`; as outras perguntas são a `VisaoDinheiro`), tabelas `pat_*` da q2 (estado) ou, numa cidade, a lista de candidatos
   + `pat_cidade_<ano>` (junta pelo `id_candidatura`); toda a conta em `src/lib/patrimonio.ts`. Cada `lerAnalise` pede poucas
   tabelas, para cada resposta ficar abaixo de 2 MB (o cache do Next não guarda maiores).
-- Visão Candidato do mapa (página inicial, `?ver=candidato&cand=<id_candidato>`): `/api/candidatos/<id>/mapa` (candidaturas
+- Visão Candidato do mapa (`/mapa?ver=candidato&cand=<id_candidato>`): `/api/candidatos/<id>/mapa` (candidaturas
   e números da ficha) e `/api/candidaturas/<id>/votos-municipio` (tabela `votos_candidatura_municipio`, da carga)
   → `VisaoCandidato`; lógica em `src/lib/candidato-mapa.ts`. Os votos casam com o `mapa.json` pelo `cod_ibge`
   (`noMapaEstatico`), nunca pelo `id_municipio`, que muda a cada carga. Prefeito e vereador (`abrangencia` = `"municipio"`)
@@ -46,7 +50,7 @@ componentes recebem os dados prontos e só montam o HTML/SVG.
 - `searchParams` é uma `Promise` (Next 16): `const sp = await searchParams`; normalize com `um()` (pega o 1º valor
   de arrays) e **valide contra as opções que existem nos dados** (ex.: `ufs.includes(uf)`), senão ignore o filtro.
 - Páginas com filtros (o mapa, candidatos, legislativo) usam `export const dynamic = "force-dynamic"` e filtros como `<Link className="chip">` (classe `on` no ativo);
-  um helper `href(nova)` mescla o estado atual com a mudança via `URLSearchParams` (veja o `href` de `app/page.tsx`).
+  um helper `href(nova)` mescla o estado atual com a mudança via `URLSearchParams` (veja o `href` de `app/mapa/page.tsx`).
 
 ## Quando usar componente cliente (`"use client"`)
 
@@ -58,7 +62,7 @@ se a imagem falhar, volta às iniciais; URLs e escolha da foto em `src/lib/foto-
 
 ## Design visual
 
-Fixo: **o mapa é o centro da página inicial** (decisão 9) e a **paleta e o logotipo** (decisão 12): cores-base da
+Fixo: **o mapa é a porta de exploração (`/mapa`), e a página inicial responde às perguntas do dossiê** (decisão 9, revista) e a **paleta e o logotipo** (decisão 12): cores-base da
 identidade no topo de `globals.css` (`--marinho-*`, `--gelo`, `--ardosia*`, `--verde-*`, `--laranja-urna*`, `--amarelo-400`)
 e papéis que apontam para elas (`--bg`, `--panel`, `--fg`, `--muted`, `--accent` = ação em verde, `--tinta` = teclas
 marinho, `--menu-*`, `--noite*`/`--q*` do mapa, `--logo-*`); o tema escuro remapeia os papéis. Cores sempre como

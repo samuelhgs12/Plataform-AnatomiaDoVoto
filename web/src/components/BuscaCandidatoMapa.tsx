@@ -8,7 +8,7 @@ import { fotoDaBusca } from "@/lib/foto-candidato";
 import { FotoCandidato } from "./FotoCandidato";
 import { PartyChip } from "./PartyChip";
 
-const hrefCandidato = (id: number) => `/?ver=candidato&cand=${id}#mapa`;
+const hrefCandidato = (id: number) => `/mapa?ver=candidato&cand=${id}#mapa`;
 
 /**
  * Combobox que escolhe o candidato do mapa (setas, Enter e Esc) e muda ?cand= na URL; o resto da página é renderizado

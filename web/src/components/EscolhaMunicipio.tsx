@@ -26,10 +26,10 @@ export function EscolhaMunicipio({ opcoes, atual, params, nome = "mun", rotulo =
   const ir = (valor: string) => {
     const sp = new URLSearchParams(params);
     if (valor) sp.set(nome, valor);
-    iniciar(() => router.push(`/?${sp.toString()}#mapa`, { scroll: false }));
+    iniciar(() => router.push(`/mapa?${sp.toString()}#mapa`, { scroll: false }));
   };
   return (
-    <form method="get" action="/#mapa" className="escolha-mun" aria-busy={carregando}>
+    <form method="get" action="/mapa#mapa" className="escolha-mun" aria-busy={carregando}>
       {Object.entries(params).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <label>
         <span className="rotulo">{rotulo}</span>

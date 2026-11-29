@@ -463,7 +463,7 @@ describe("paleta (busca rápida)", () => {
 
   it("indicePaleta: páginas, um estado por UF dos municípios e os municípios com o link do mapa", () => {
     expect(indice.filter((i) => i.tipo === "estado").map((i) => i.titulo)).toEqual(["Amapá", "Minas Gerais", "Pernambuco"]);
-    expect(indice.find((i) => i.titulo === "Belo Horizonte")).toEqual({ tipo: "municipio", titulo: "Belo Horizonte", detalhe: "Município · MG", href: "/?uf=MG&mun=1#mapa" });
+    expect(indice.find((i) => i.titulo === "Belo Horizonte")).toEqual({ tipo: "municipio", titulo: "Belo Horizonte", detalhe: "Município · MG", href: "/mapa?uf=MG&mun=1#mapa" });
   });
 
   it("filtrarPaleta: cada palavra começa uma palavra do título ou do detalhe, sem acento", () => {
