@@ -285,7 +285,7 @@ export default async function Mapa({ searchParams }: { searchParams: SP }) {
   const puxadoresCad = disputaCad ? puxadores(disputaCad) : [];
   const cargosCad = (["federal", "estadual"] as const).map((c) => ({ rotulo: `Dep. ${c}`, href: href({ cargo: c }), on: cargoDaLista(cargo) === cargoDaLista(c) }));
   // trocar de visão mantém o estado; o ano vai para o mais perto que a outra visão tem
-  // camada Dinheiro: o ano e o cargo dela (2018 a 2024; a pergunta 2, 2006 a 2024); ao sair dela, a abstenção fica no mesmo ano
+  // camada Dinheiro: o ano e o cargo dela (2018 a 2026; a pergunta 2, 2006 a 2026); ao sair dela, a abstenção fica no mesmo ano
   const escDinheiro = escolhaMapaDinheiro(naDinheiro ? sp : { ano: String(naLegenda ? anoLeg : naInstrucao ? anoInst : ano) });
   // o ano da abstenção ao sair da legenda, da instrução ou do dinheiro
   const escViesSp = naVies ? escolhaVies(sp) : null;

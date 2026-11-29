@@ -190,7 +190,7 @@ COPY (
 -- Patrimônio zero ("sem bens", cerca de 1/4 dos candidatos) é um grupo à parte, nunca o "menos rico": declarar zero não
 -- quer dizer não ter nada. Os valores são os declarados ao TSE, com erros de digitação possíveis (bilhões para
 -- vereador): nada é removido; como a regra usa a ORDEM dentro da disputa, um valor absurdo só muda a posição de uma pessoa.
--- Sucesso = eleito (rótulo final); votos = 1º turno. Eleições de 2006 a 2024, sem presidente (não há disputa por UF).
+-- Sucesso = eleito (rótulo final); votos = 1º turno. Eleições de 2006 a 2026, sem presidente (não há disputa por UF).
 -- tinha_cargo (acima) é o fator de confusão principal: quem já tinha o cargo tem mais bens e ganha mais; toda tabela
 -- traz o recorte para ver com e sem essas pessoas. Mostra associação, não causa.
 -------------------------------------------------------------------------------
@@ -211,7 +211,7 @@ WITH base AS (
            CASE WHEN cargo IN ('Prefeito', 'Vereador') THEN substr(disputa, 2)::INTEGER END AS id_municipio,
            eleito, votos, tinha_cargo, round(valor, 2) AS patrimonio
     FROM medida_q2
-    WHERE medida = 'patrimonio' AND ano BETWEEN 2006 AND 2024 AND cargo <> 'Presidente'
+    WHERE medida = 'patrimonio' AND ano BETWEEN 2006 AND 2026 AND cargo <> 'Presidente'
 )
 SELECT *,
        CASE WHEN patrimonio <= 0 THEN 0

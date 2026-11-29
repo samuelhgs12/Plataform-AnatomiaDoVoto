@@ -202,12 +202,12 @@
 .abas--regua > .abas-opcoes { display: flex; align-items: center; gap: 0; margin: 0 0 20px; }
 .abas--regua > .abas-opcoes .abas-legenda { float: left; margin-right: 18px; padding: 0; font-size: 13px; color: var(--muted); }
 .abas--regua > .abas-opcoes label { flex: 0 0 auto; }
-.abas--regua > .abas-opcoes label + label { margin-left: 26px; }
+.abas--regua > .abas-opcoes label + label { margin-left: 14px; }
 .abas--regua > .abas-opcoes label + label::before {   /* o trecho da régua entre dois anos */
-  content: ""; position: absolute; right: calc(100% + 3px); top: 50%; width: 20px; height: 1px; background: var(--line);
+  content: ""; position: absolute; right: calc(100% + 2px); top: 50%; width: 10px; height: 1px; background: var(--line);
 }
 .abas--regua > .abas-opcoes span {
-  gap: 8px; min-height: 34px; padding: 0 12px 0 10px; background: transparent; box-shadow: none; color: var(--muted);
+  gap: 7px; min-height: 34px; padding: 0 8px; background: transparent; box-shadow: none; color: var(--muted);
   font-variant-numeric: tabular-nums; font-size: 15px;
 }
 .abas--regua > .abas-opcoes span::before {

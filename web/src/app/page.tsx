@@ -125,15 +125,18 @@ export default async function Inicio() {
   // Cada cargo traz todas as eleições, com todos os candidatos e com o recorte sem quem já tinha o cargo (ou a reeleição).
   const decis = comoObjetos<LinhaDecil>(q2?.pat_decis);
   const posicoes = comoObjetos<LinhaPosicao>(q2?.pat_posicoes);
+  // os estados que não aparecem na eleição (a análise tira as disputas sem eleito na base: em 2026, o Amapá)
+  const semUf = (ls: { ano: number; cargo: string; uf: string | null }[], cargo: string, ano: number) =>
+    faltando(UFS_PROJETO, ls.filter((l) => l.cargo === cargo && l.ano === ano).map((l) => ({ uf: l.uf ?? "" })));
   const patCargos = [
     ...(["Deputado federal", "Deputado estadual", "Vereador"] as const).map((cargo) => ({
       cargo, majoritario: false,
-      anos: anosDe(decis, cargo).map((ano) => ({ ano, todos: escadaPatrimonio(decis, ano, cargo), sem: escadaPatrimonio(decis, ano, cargo, true) }))
+      anos: anosDe(decis, cargo).map((ano) => ({ ano, todos: escadaPatrimonio(decis, ano, cargo), sem: escadaPatrimonio(decis, ano, cargo, true), semDado: semUf(decis, cargo, ano) }))
         .filter((x) => x.todos.degraus.length === 10),
     })),
     {
       cargo: "Prefeito" as const, majoritario: true,
-      anos: anosDe(posicoes, "Prefeito").map((ano) => ({ ano, todos: vitoriasPorPosicao(posicoes, ano, "Prefeito"), sem: vitoriasPorPosicao(posicoes, ano, "Prefeito", true) }))
+      anos: anosDe(posicoes, "Prefeito").map((ano) => ({ ano, todos: vitoriasPorPosicao(posicoes, ano, "Prefeito"), sem: vitoriasPorPosicao(posicoes, ano, "Prefeito", true), semDado: semUf(posicoes, "Prefeito", ano) }))
         .filter((x) => x.todos.degraus.length === 4),
     },
   ].filter((c) => c.anos.length > 0);
@@ -323,6 +326,7 @@ export default async function Inicio() {
         resposta={patFedUlt && pFed?.topo && pFed.base && <>
           Sim. Entre os candidatos a deputado federal em {patFedUlt.ano}, os 10% que declararam mais bens se elegeram <strong>{deCada100(pFed.topo.taxa)} vezes em cada 100</strong>; os 10% que declararam menos, {deCada100(pFed.base.taxa)}.
           {pFed.topoSem && <> Parte disso é mandato: sem quem já era deputado, o grupo de cima cai para <strong>{deCada100(pFed.topoSem.taxa)}</strong>.</>}
+          {patFedUlt.semDado.length > 0 && <> ({lista(patFedUlt.semDado.map((u) => NOME_UF[u] ?? u))} ainda sem resultado de {patFedUlt.ano} na base.)</>}
         </>}
         explica={<>
           <p>Em cada disputa (a cidade, para vereador; o estado, para deputado), quem declarou bens é posto em fila e dividido em dez grupos do mesmo tamanho. Assim, cada candidato só é comparado com os rivais que tinha. Quem não declarou nenhum bem fica à parte: declarar zero não quer dizer ser o mais pobre.</p>
@@ -366,6 +370,7 @@ export default async function Inicio() {
                     conteudo: (
                       <figure className="grafico">
                         <figcaption className="pat-titulo">{m ? "Vitórias em cada 100 candidatos, pela posição no patrimônio entre os rivais" : "Eleitos em cada 100 candidatos de cada grupo de patrimônio"}</figcaption>
+                        {e.semDado.length > 0 && <p className="dp-nota"><span>Sem resultado final de {e.ano} na base: {lista(e.semDado.map((u) => NOME_UF[u] ?? u))}. A conta usa os outros {UFS_PROJETO.length - e.semDado.length} estados.</span></p>}
                         <Escada colunas={colunas(e)} eixo={["declarou menos bens", "declarou mais bens"]} marca={recorteTxt}
                           descricao={`${c.cargo}, ${e.ano}: ${m ? "vitórias" : "eleitos"} em cada 100 candidatos. ${colunas(e).map((k) => `${k.rotulo}: ${deCada100(k.taxa)}${k.recorte != null ? ` (${recorteTxt}: ${deCada100(k.recorte)})` : ""}`).join("; ")}.`} />
                       </figure>

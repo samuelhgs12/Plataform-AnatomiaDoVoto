@@ -11,7 +11,7 @@
 import { reais } from "./format";
 
 /** Eleições com patrimônio declarado na base (bem_candidato existe de 2006 em diante). */
-export const ANOS_PATRIMONIO = [2006, 2008, 2010, 2012, 2014, 2016, 2018, 2020, 2022, 2024];
+export const ANOS_PATRIMONIO = [2006, 2008, 2010, 2012, 2014, 2016, 2018, 2020, 2022, 2024, 2026];
 /** Cargos com um eleito por disputa (senador: às vezes dois): a pergunta vira "o candidato mais rico venceu?". */
 export const MAJORITARIOS_P2 = ["Prefeito", "Governador", "Senador"];
 export const ehMajoritarioP2 = (cargo: string) => MAJORITARIOS_P2.includes(cargo);
