@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /**
  * Abas sem JavaScript: rádios nativos (teclado e leitor de tela já sabem usar) e o CSS mostra o painel do escolhido
- * (app/inicio.css, com :has). Até 4 abas. Sem suporte a :has, fica o painel inicial.
+ * (app/inicio.css, com :has). Até 6 abas. Sem suporte a :has, fica o painel inicial.
  * Pode haver abas dentro de abas (cargo › ano): o CSS só olha os rádios do próprio nível.
  * Variantes: "pilulas" (padrão), "cargos" (botões maiores com uma linha de apoio) e "regua" (anos numa régua do tempo).
  */

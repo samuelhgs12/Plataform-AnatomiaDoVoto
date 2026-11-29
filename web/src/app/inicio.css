@@ -177,7 +177,8 @@
 .abas-painel { display: none; }
 /* só os rádios do próprio nível (> .abas-opcoes): abas dentro de abas não se misturam */
 .abas:has(> .abas-opcoes input[value="0"]:checked) > .abas-painel[data-i="0"], .abas:has(> .abas-opcoes input[value="1"]:checked) > .abas-painel[data-i="1"],
-.abas:has(> .abas-opcoes input[value="2"]:checked) > .abas-painel[data-i="2"], .abas:has(> .abas-opcoes input[value="3"]:checked) > .abas-painel[data-i="3"] { display: block; }
+.abas:has(> .abas-opcoes input[value="2"]:checked) > .abas-painel[data-i="2"], .abas:has(> .abas-opcoes input[value="3"]:checked) > .abas-painel[data-i="3"],
+.abas:has(> .abas-opcoes input[value="4"]:checked) > .abas-painel[data-i="4"], .abas:has(> .abas-opcoes input[value="5"]:checked) > .abas-painel[data-i="5"] { display: block; }
 @supports not selector(:has(*)) { .abas-painel[data-inicial] { display: block; } .abas-opcoes { display: none; } }
 
 /* cargos: uma barra segmentada, cada segmento com o cargo e uma linha de apoio */
@@ -201,9 +202,9 @@
 .abas--regua > .abas-opcoes { display: flex; align-items: center; gap: 0; margin: 0 0 20px; }
 .abas--regua > .abas-opcoes .abas-legenda { float: left; margin-right: 18px; padding: 0; font-size: 13px; color: var(--muted); }
 .abas--regua > .abas-opcoes label { flex: 0 0 auto; }
-.abas--regua > .abas-opcoes label + label { margin-left: 48px; }
+.abas--regua > .abas-opcoes label + label { margin-left: 26px; }
 .abas--regua > .abas-opcoes label + label::before {   /* o trecho da régua entre dois anos */
-  content: ""; position: absolute; right: calc(100% + 4px); top: 50%; width: 40px; height: 1px; background: var(--line);
+  content: ""; position: absolute; right: calc(100% + 3px); top: 50%; width: 20px; height: 1px; background: var(--line);
 }
 .abas--regua > .abas-opcoes span {
   gap: 8px; min-height: 34px; padding: 0 12px 0 10px; background: transparent; box-shadow: none; color: var(--muted);
@@ -248,15 +249,58 @@
 .quadrados small { color: var(--muted); }
 
 /* ---------- P2: escada ---------- */
-.escada ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 6px; align-items: end; height: 300px; }
+/* o painel de cada cargo: a escada do ano escolhido (com a régua) e, ao lado, as pontas em todas as eleições */
+.pat-painel { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(32px, 4vw, 64px); align-items: start; }
+.pat-tempo { padding-top: 54px; }   /* alinha com a escada, abaixo da régua dos anos */
+.pat-titulo { font-size: 14px; font-weight: 600; color: var(--fg); margin: 0 0 16px; }
+
+.pat-legenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: -4px 0 10px; font-size: 13px; color: var(--muted); }
+.pat-legenda span { display: inline-flex; align-items: center; gap: 8px; }
+.pat-legenda span::before { content: ""; width: 18px; height: 0; border-top: 2.5px solid var(--fg); }
+.pat-legenda .pl-pat-topo::before { border-top-color: var(--corrige); }
+.pat-legenda .pl-pat-topo-sem::before { border-top-style: dashed; }
+.pat-legenda .pl-pat-base::before { border-top-color: var(--tinta); }
+.lt-pat-topo .lt-traco, .lt-pat-topo .lt-ponto :is(circle, rect) { stroke: var(--corrige); }
+.lt-pat-topo .lt-ponto:hover :is(circle, rect) { fill: var(--corrige); }
+.lt-pat-topo-sem .lt-traco, .js .lt-pat-topo-sem .lt-traco { stroke-dasharray: 0.012 0.009; stroke-width: 2; }
+.lt-pat-base .lt-traco, .lt-pat-base .lt-ponto :is(circle, rect) { stroke: var(--tinta); }
+.lt-pat-base .lt-ponto:hover :is(circle, rect) { fill: var(--tinta); }
+
+/* colunas principais e, separadas por um respiro, as "à parte" (sem bens) */
+.escada { --aparte: calc(var(--p) * (100% / (var(--n) + var(--p))) + var(--p) * 18px); }
+.escada ol {
+  list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)) repeat(var(--p), minmax(0, 1fr));
+  gap: 6px; align-items: end; height: 300px;
+}
 .ini-degrau { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; height: 100%; text-align: center; }
-.ini-degrau-valor { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
-.ini-degrau-barra { display: block; height: calc(var(--h) * 0.78); min-height: 2px; border-radius: 4px 4px 0 0; background: var(--tinta); transform-origin: 50% 100%; }
-.ini-degrau:last-child .ini-degrau-barra { background: var(--corrige); }
-.ini-degrau.sem-bens { margin-right: 10px; }
+.ini-degrau.sem-bens { margin-left: 18px; }
+.ini-degrau-valor { font-size: 15px; font-weight: 600; margin-bottom: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ini-degrau.ponta-base .ini-degrau-valor, .ini-degrau.ponta-topo .ini-degrau-valor { font-size: 22px; font-weight: 700; color: var(--fg); letter-spacing: -0.02em; }
+.ini-degrau-barra {
+  position: relative; display: block; height: calc(var(--h) * 0.74); min-height: 2px; border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--tinta) 38%, transparent); transform-origin: 50% 100%;
+}
+.ini-degrau-pilha { display: flex; flex-direction: column; justify-content: flex-end; height: calc(var(--h) * 0.74); min-height: 2px; }
+.ini-degrau-pilha > .ini-degrau-barra { height: var(--hb); }
+.ini-degrau.ponta-base .ini-degrau-barra { background: var(--tinta); }
+.ini-degrau.ponta-topo .ini-degrau-barra { background: var(--corrige); }
 .ini-degrau.sem-bens .ini-degrau-barra { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 6px); box-shadow: inset 0 0 0 1px var(--muted); }
-.ini-degrau-rotulo { font-size: 12.5px; color: var(--muted); padding-top: 8px; border-top: 1px solid var(--line); margin-top: 0; line-height: 1.1; min-height: 2.4em; }
-.escada-eixo { display: flex; justify-content: space-between; padding-left: calc(100% / 11 + 10px); font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+/* a marca do recorte: um traço que atravessa a barra na altura da taxa sem quem já tinha o cargo */
+.ini-degrau-marca { position: absolute; left: -3px; right: -3px; bottom: var(--m); height: 0; border-top: 3px solid var(--fg); border-radius: 2px; }
+.ini-degrau-marca em { display: none; }
+/* o número do recorte só na coluna de cima, logo abaixo do traço, dentro da barra */
+.ini-degrau.ponta-topo .ini-degrau-marca em {
+  display: block; position: absolute; left: 0; right: 0; top: 4px; font-style: normal; font-size: 14px; font-weight: 700; color: var(--sobre-corrige); line-height: 18px;
+}
+.ini-degrau-rotulo { font-size: 12.5px; color: var(--muted); padding-top: 8px; border-top: 1px solid var(--line); margin-top: 0; line-height: 1.15; min-height: 2.4em; }
+.escada-eixo { position: relative; display: flex; justify-content: space-between; padding-left: 0; padding-right: var(--aparte); font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+.escada-eixo-aparte { position: absolute; right: 0; width: calc(var(--aparte) - 18px); text-align: center; }
+.escada .escada-eixo .escada-eixo-aparte::after { content: none; }
+.escada .escada-eixo span:nth-child(2)::after { content: " →"; }
+.escada-legenda { display: flex; gap: 22px; margin: 14px 0 0; font-size: 13px; color: var(--muted); }
+.escada-legenda span { display: inline-flex; align-items: center; gap: 8px; }
+.escada-l-barra::before { content: ""; width: 12px; height: 12px; border-radius: 2px; background: color-mix(in srgb, var(--tinta) 38%, transparent); }
+.escada-l-marca::before { content: ""; width: 16px; height: 0; border-top: 3px solid var(--fg); border-radius: 2px; }
 
 /* ---------- P8: fundos ---------- */
 .grafico-fundos { display: grid; gap: 28px; }
@@ -448,8 +492,8 @@
   .js [data-revelar]:not([data-in]) .bp-linha i { transform: scaleX(0); }
   .js .rv-ponto { transition: transform 1100ms var(--ease-expo), opacity 300ms ease; transition-delay: calc(var(--i) * 120ms + 200ms); }
   .js [data-revelar]:not([data-in]) .rv-ponto { transform: translate(calc(50cqw - 7px), -50%); opacity: 0; }
-  .js .desenha.tracejado { transition: opacity 800ms ease 900ms; }
-  .js [data-revelar]:not([data-in]) .desenha.tracejado { stroke-dashoffset: 0; opacity: 0; }
+  .js .desenha.tracejado, .js .lt-pat-topo-sem .lt-traco { transition: opacity 800ms ease 900ms; }
+  .js [data-revelar]:not([data-in]) :is(.desenha.tracejado, .lt-pat-topo-sem .lt-traco) { stroke-dashoffset: 0; opacity: 0; }
 
   /* trocar de aba: o painel novo entra (sem JS, com @starting-style) */
 
@@ -576,8 +620,10 @@
 .colunas-taxa ol { height: 280px; }
 .colunas-taxa .ini-degrau:last-child .ini-degrau-barra { background: var(--tinta); }
 .colunas-taxa .ini-degrau.destaque .ini-degrau-barra { background: var(--corrige); }
-.colunas-taxa .ini-degrau.sem-bens { margin-right: 0; }
-.colunas-taxa .escada-eixo { padding-left: calc(100% / 5); }
+.colunas-taxa .ini-degrau.sem-bens { margin-left: 0; }
+.colunas-taxa .ini-degrau-barra { background: var(--tinta); }
+.colunas-taxa .ini-degrau-valor { color: var(--fg); }
+.colunas-taxa .escada-eixo { padding-left: calc(100% / 5); padding-right: 0; }
 
 /* ---------- plenário: estreantes ano a ano ---------- */
 .tendencia-estreantes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; margin-bottom: 32px; }

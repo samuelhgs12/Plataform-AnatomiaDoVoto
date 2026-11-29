@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, custosRecentes, deCada100, escadaPatrimonio, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
+  curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, custosRecentes, deCada100, degrauDe, escadaPatrimonio, vitoriasPorPosicao, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
   instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, propagandaDe100, indicadorXAbstencao, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
   renovacaoDaCasa, resumoAbstencao, serieAbstencaoSeis, TECLAS, tipicosDoCargo, vezesTopoBase, viesProporcionais,
-  type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaFontes, type LinhaMedianaQ8, type LinhaPermanencia, type LinhaPropaganda,
+  type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaPosicao, type LinhaFontes, type LinhaMedianaQ8, type LinhaPermanencia, type LinhaPropaganda,
 } from "../src/lib/inicio";
 import type { LinhaParticipacao, LinhaIndicador } from "../src/lib/abstencao";
 import type { LinhaLegenda } from "../src/lib/legenda";
@@ -106,6 +106,30 @@ describe("escadaPatrimonio e vezesTopoBase", () => {
     expect(vezesTopoBase(e.degraus)).toBeCloseTo(4);
   });
   it("sem a base, sem razão", () => expect(vezesTopoBase([{ decil: 10, candidatos: 1, eleitos: 1, taxa: 1 }])).toBeNull());
+  it("semCargo tira quem já tinha o cargo", () => {
+    const e = escadaPatrimonio([d({ eleitos: 1 }), d({ tinha_cargo: true, candidatos: 10, eleitos: 9 })], 2022, "Deputado federal", true);
+    expect(e.degraus).toEqual([{ decil: 1, candidatos: 10, eleitos: 1, taxa: 0.1 }]);
+  });
+});
+
+describe("degrauDe", () => {
+  it("acha o degrau pelo décimo ou devolve null", () => {
+    const ds = [{ decil: 1, candidatos: 10, eleitos: 1, taxa: 0.1 }];
+    expect(degrauDe(ds, 1)).toBe(ds[0]);
+    expect(degrauDe(ds, 10)).toBeNull();
+  });
+});
+
+describe("vitoriasPorPosicao", () => {
+  const p = (o: Partial<LinhaPosicao>): LinhaPosicao => ({ ano: 2024, cargo: "Prefeito", uf: "MG", reeleicao: false, posicao: 1, candidatos: 10, eleitos: 4, ...o });
+  it("soma estados por posição, sem bens à parte, e pode tirar as disputas com reeleição", () => {
+    const ls = [p({}), p({ uf: "RJ", reeleicao: true, eleitos: 6 }), p({ posicao: 4, candidatos: 20, eleitos: 2 }), p({ posicao: 0, candidatos: 5, eleitos: 1 }), p({ ano: 2020, eleitos: 10 })];
+    const todos = vitoriasPorPosicao(ls, 2024, "Prefeito");
+    expect(todos.semBens).toEqual({ decil: 0, candidatos: 5, eleitos: 1, taxa: 0.2 });
+    expect(todos.degraus).toEqual([{ decil: 1, candidatos: 20, eleitos: 10, taxa: 0.5 }, { decil: 4, candidatos: 20, eleitos: 2, taxa: 0.1 }]);
+    expect(vitoriasPorPosicao(ls, 2024, "Prefeito", true).degraus[0]).toEqual({ decil: 1, candidatos: 10, eleitos: 4, taxa: 0.4 });
+    expect(vitoriasPorPosicao(ls, 2024, "Governador").degraus).toEqual([]);
+  });
 });
 
 const f = (o: Partial<LinhaFontes>): LinhaFontes => ({ ano: 2022, cargo: "Vereador", eleito: true, fundo_eleitoral: 60, fundo_partidario: 20, doacoes_pessoas: 10, recursos_proprios: 5, outros_privados: 5, ...o });

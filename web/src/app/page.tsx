@@ -6,7 +6,7 @@ import { BotaoBusca } from "@/components/inicio/BotaoBusca";
 import { IndiceTeclas } from "@/components/inicio/IndiceTeclas";
 import { Abas } from "@/components/inicio/Abas";
 import {
-  BarrasPares, ColunasTaxa, CurvaCarreira, DoisPaineis, Escada, GradeTipos, HaltereEstados, LegendaFormas, LegendaRenovacao, LinhaTempo, MiniPlenario,
+  BarrasPares, ColunasTaxa, type ColunaEscada, CurvaCarreira, DoisPaineis, Escada, GradeTipos, HaltereEstados, LegendaFormas, LegendaRenovacao, LinhaTempo, MiniPlenario,
   ReguaVies, TelaLegenda, TendenciaEstreantes,
 } from "@/components/inicio/Graficos";
 import { lerAnalise } from "@/lib/api";
@@ -25,8 +25,8 @@ import type { LinhaResumo } from "@/lib/territorio";
 import {
   curvaCarreira, deCada100, escadaPatrimonio, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
   instrucaoComparada, legendaPorAno, lerRelacao, ORDEM_SECOES, pontoEm, propagandaDe100, quintosDoAno, indicadorXAbstencao, abstencaoPorEstado, custoPorPorte, contrastePortes, custoPorEstado, faltando, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno, sempreCaindo, renovacaoDaCasa,
-  resumoAbstencao, serieAbstencaoSeis, TECLAS, ultimoAnoDo, anosDe, viesProporcionais,
-  type CargoMunicipal, type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaFontes, type LinhaPermanencia, type LinhaPropaganda, type LinhaSucessoQ8,
+  resumoAbstencao, serieAbstencaoSeis, TECLAS, ultimoAnoDo, anosDe, degrauDe, vitoriasPorPosicao, viesProporcionais,
+  type CargoMunicipal, type Degrau, type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaPosicao, type LinhaFontes, type LinhaPermanencia, type LinhaPropaganda, type LinhaSucessoQ8,
 } from "@/lib/inicio";
 import "./inicio.css";
 
@@ -73,7 +73,7 @@ export default async function Inicio() {
   const [dados, q1, q2, q8, q9, q5, leg, q10, q4, eleitorado, votados, vies, mun] = await Promise.all([
     lerEstatico("mapa"),
     lerAnalise("q1", ["custo"]),
-    lerAnalise("q2", ["pat_decis"]),
+    lerAnalise("q2", ["pat_decis", "pat_posicoes"]),
     lerAnalise("q8", ["fontes", "sucesso"]),
     lerAnalise("q9", ["geral"]),
     lerAnalise("q5", ["legenda"]),
@@ -121,14 +121,32 @@ export default async function Inicio() {
   const contrasteAntes = contrastePortes(doAno(cargosMun[0].anos, anoAntes)?.faixas ?? []);
 
   // ---------- P2: patrimônio ----------
+  // cargos com muitas vagas: dez grupos de patrimônio dentro de cada disputa; prefeito (um eleito): a posição na disputa.
+  // Cada cargo traz todas as eleições, com todos os candidatos e com o recorte sem quem já tinha o cargo (ou a reeleição).
   const decis = comoObjetos<LinhaDecil>(q2?.pat_decis);
-  const escadas = (["Deputado federal", "Deputado estadual", "Vereador"] as const).flatMap((cargo) => {
-    const ano = ultimoAnoDo(decis, cargo);
-    if (ano === null) return [];
-    const e = escadaPatrimonio(decis, ano, cargo);
-    return e.degraus.length === 10 ? [{ cargo, ano, ...e }] : [];
+  const posicoes = comoObjetos<LinhaPosicao>(q2?.pat_posicoes);
+  const patCargos = [
+    ...(["Deputado federal", "Deputado estadual", "Vereador"] as const).map((cargo) => ({
+      cargo, majoritario: false,
+      anos: anosDe(decis, cargo).map((ano) => ({ ano, todos: escadaPatrimonio(decis, ano, cargo), sem: escadaPatrimonio(decis, ano, cargo, true) }))
+        .filter((x) => x.todos.degraus.length === 10),
+    })),
+    {
+      cargo: "Prefeito" as const, majoritario: true,
+      anos: anosDe(posicoes, "Prefeito").map((ano) => ({ ano, todos: vitoriasPorPosicao(posicoes, ano, "Prefeito"), sem: vitoriasPorPosicao(posicoes, ano, "Prefeito", true) }))
+        .filter((x) => x.todos.degraus.length === 4),
+    },
+  ].filter((c) => c.anos.length > 0);
+  // as pontas de cada eleição: o grupo de cima (10º décimo ou o mais rico da disputa) e o de baixo (1º décimo ou 4º e abaixo)
+  const pontasPat = (majoritario: boolean, e: { todos: { degraus: Degrau[] }; sem: { degraus: Degrau[] } }) => ({
+    topo: degrauDe(e.todos.degraus, majoritario ? 1 : 10), base: degrauDe(e.todos.degraus, majoritario ? 4 : 1), topoSem: degrauDe(e.sem.degraus, majoritario ? 1 : 10),
   });
-  const escada0 = escadas[0];
+  const patFed = patCargos.find((c) => c.cargo === "Deputado federal");
+  const patFedUlt = patFed?.anos[patFed.anos.length - 1], patFedPri = patFed?.anos[0];
+  const pFed = patFedUlt ? pontasPat(false, patFedUlt) : null, pFedPri = patFedPri ? pontasPat(false, patFedPri) : null;
+  const patPref = patCargos.find((c) => c.cargo === "Prefeito");
+  const patPrefUlt = patPref?.anos[patPref.anos.length - 1];
+  const pPref = patPrefUlt ? pontasPat(true, patPrefUlt) : null;
 
   // ---------- P8: dinheiro público ----------
   const fontes = comoObjetos<LinhaFontes>(q8?.fontes);
@@ -300,26 +318,69 @@ export default async function Inicio() {
     ),
     p2: (
       <Secao
-        id="p2" fonte="TSE · bens declarados" titulo="Quem declara mais bens se elege mais?" variante="secao--dir"
-        aviso={!escada0}
-        resposta={escada0 && <>Entre os candidatos a {escada0.cargo.toLowerCase()} em {escada0.ano}, <strong>{deCada100(escada0.degraus[9].taxa)} de cada 100</strong> do grupo que declarou mais bens se elegeram. No grupo que declarou menos, {deCada100(escada0.degraus[0].taxa)}.</>}
-        explica={<>
-          <p>Em cada disputa, os candidatos que declararam bens são divididos em dez grupos do mesmo tamanho, do que declarou menos ao que declarou mais. Quem não declarou nenhum bem fica num grupo à parte.</p>
-          <p>Andar junto não quer dizer causa: quem tem mais bens costuma ter também mais dinheiro de campanha e, muitas vezes, já um mandato.</p>
+        id="p2" fonte="TSE · bens declarados" titulo="Quem declara mais bens se elege mais?" variante="secao--larga"
+        aviso={!pFed?.topo || !pFed.base}
+        resposta={patFedUlt && pFed?.topo && pFed.base && <>
+          Sim. Entre os candidatos a deputado federal em {patFedUlt.ano}, os 10% que declararam mais bens se elegeram <strong>{deCada100(pFed.topo.taxa)} vezes em cada 100</strong>; os 10% que declararam menos, {deCada100(pFed.base.taxa)}.
+          {pFed.topoSem && <> Parte disso é mandato: sem quem já era deputado, o grupo de cima cai para <strong>{deCada100(pFed.topoSem.taxa)}</strong>.</>}
         </>}
-        origem="TSE, bens declarados no registro e resultado final · cada candidato comparado só com a própria disputa"
+        explica={<>
+          <p>Em cada disputa (a cidade, para vereador; o estado, para deputado), quem declarou bens é posto em fila e dividido em dez grupos do mesmo tamanho. Assim, cada candidato só é comparado com os rivais que tinha. Quem não declarou nenhum bem fica à parte: declarar zero não quer dizer ser o mais pobre.</p>
+          {patPrefUlt && pPref?.topo && pPref.base && <p>Prefeito tem um eleito por cidade, então a conta é outra: a posição de cada candidato entre os rivais. Em {patPrefUlt.ano}, o mais rico da disputa venceu {deCada100(pPref.topo.taxa)} de cada 100 vezes; quem era o 4º ou abaixo, {deCada100(pPref.base.taxa)}.</p>}
+          {patFedPri && pFedPri?.topo && pFed?.topo && pFedPri.topo.taxa > pFed.topo.taxa && <p>A vantagem diminuiu: em {patFedPri.ano}, os 10% com mais bens entre os candidatos a deputado federal se elegiam {deCada100(pFedPri.topo.taxa)} vezes em cada 100.</p>}
+          <p>Andar junto não quer dizer causa: quem tem mais bens costuma ter também mais dinheiro de campanha e, muitas vezes, já um mandato. Governador e senador ficam de fora: são seis disputas por eleição, poucas para uma conclusão.</p>
+        </>}
+        origem={`TSE, bens declarados no registro e resultado final · ${patCargos.length ? `${Math.min(...patCargos.map((c) => c.anos[0].ano))}–${Math.max(...patCargos.map((c) => c.anos[c.anos.length - 1].ano))}` : ""} · cada candidato comparado só com a própria disputa`}
         acao={{ rotulo: "Ver o patrimônio no mapa", href: "/mapa?ver=dinheiro&pintar=voto#mapa" }}
-        grafico={escadas.length > 0 && (
-          <Abas nome="escada" legenda="Cargo da escada do patrimônio" itens={escadas.map((e) => ({
-            rotulo: `${e.cargo.replace("Deputado", "Dep.")} ${e.ano}`,
-            conteudo: (
-              <figure className="grafico">
-                <Escada degraus={e.degraus} semBens={e.semBens}
-                  descricao={`${e.cargo}, ${e.ano}: eleitos em cada 100 candidatos, por grupo de patrimônio declarado. ${e.semBens ? `Sem bens: ${deCada100(e.semBens.taxa)}. ` : ""}${e.degraus.map((d) => `${d.decil}º grupo: ${deCada100(d.taxa)}`).join("; ")}.`} />
-                <figcaption className="nota">Eleitos em cada 100 candidatos do grupo.</figcaption>
-              </figure>
-            ),
-          }))} />
+        grafico={patCargos.length > 0 && (
+          // dois níveis: o cargo e, dentro dele, a eleição; ao lado, as pontas ao longo de todas as eleições do cargo
+          <Abas nome="escada" variante="cargos" legenda="Cargo" itens={patCargos.map((c) => {
+            const m = c.majoritario;
+            const recorteTxt = m ? "só disputas sem prefeito tentando a reeleição" : "sem quem já tinha o cargo";
+            const ordem = m ? [4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+            const rotulo = (n: number) => (m ? ({ 4: "4º ou abaixo", 3: "3º", 2: "2º", 1: "o mais rico" } as Record<number, string>)[n] : `${n}º`);
+            const colunas = (e: (typeof c.anos)[number]): ColunaEscada[] => [
+              ...ordem.flatMap((n) => {
+                const d = degrauDe(e.todos.degraus, n);
+                return d ? [{ chave: String(n), rotulo: rotulo(n), taxa: d.taxa, recorte: degrauDe(e.sem.degraus, n)?.taxa ?? null, ponta: n === ordem[0] ? "base" as const : n === ordem[ordem.length - 1] ? "topo" as const : undefined }] : [];
+              }),
+              ...(e.todos.semBens ? [{ chave: "0", rotulo: "sem bens", taxa: e.todos.semBens.taxa, recorte: e.sem.semBens?.taxa ?? null, aParte: true }] : []),
+            ];
+            const pontas = c.anos.map((e) => ({ ano: e.ano, ...pontasPat(m, e) }));
+            const municipal = c.cargo === "Vereador" || c.cargo === "Prefeito";
+            const serie = (chave: string, rot: string, f: (p: (typeof pontas)[number]) => Degrau | null) => ({
+              chave, rotulo: rot, pontos: pontas.flatMap((p) => { const d = f(p); return d ? [{ ano: p.ano, valor: d.taxa, municipal }] : []; }),
+            });
+            const series = [
+              serie("pat-topo", m ? "o mais rico" : "10% com mais bens", (p) => p.topo),
+              ...(m ? [] : [serie("pat-topo-sem", "os mesmos, sem mandato", (p) => p.topoSem)]),
+              serie("pat-base", m ? "4º ou abaixo" : "10% com menos bens", (p) => p.base),
+            ];
+            return {
+              rotulo: c.cargo,
+              sub: m ? "um eleito · posição na disputa" : c.cargo === "Vereador" ? "na cidade · 10 grupos" : "no estado · 10 grupos",
+              conteudo: (
+                <div className="pat-painel">
+                  <Abas nome={`escada-${c.cargo}`} variante="regua" legenda="Eleição" inicial={c.anos.length - 1} itens={c.anos.map((e) => ({
+                    rotulo: String(e.ano),
+                    conteudo: (
+                      <figure className="grafico">
+                        <figcaption className="pat-titulo">{m ? "Vitórias em cada 100 candidatos, pela posição no patrimônio entre os rivais" : "Eleitos em cada 100 candidatos de cada grupo de patrimônio"}</figcaption>
+                        <Escada colunas={colunas(e)} eixo={["declarou menos bens", "declarou mais bens"]} marca={recorteTxt}
+                          descricao={`${c.cargo}, ${e.ano}: ${m ? "vitórias" : "eleitos"} em cada 100 candidatos. ${colunas(e).map((k) => `${k.rotulo}: ${deCada100(k.taxa)}${k.recorte != null ? ` (${recorteTxt}: ${deCada100(k.recorte)})` : ""}`).join("; ")}.`} />
+                      </figure>
+                    ),
+                  }))} />
+                  <figure className="grafico pat-tempo">
+                    <figcaption className="pat-titulo">Ao longo das eleições</figcaption>
+                    <p className="pat-legenda" aria-hidden="true">{series.map((s) => <span key={s.chave} className={`pl-${s.chave}`}>{s.rotulo}</span>)}</p>
+                    <LinhaTempo series={series} formato={(v) => String(deCada100(v))} piso={0} largura={440} altura={300}
+                      descricao={`${c.cargo}, de ${c.anos[0].ano} a ${c.anos[c.anos.length - 1].ano}, em cada 100 candidatos: ${series.map((s) => `${s.rotulo}, ${s.pontos.map((p) => `${p.ano}: ${deCada100(p.valor)}`).join(", ")}`).join("; ")}.`} />
+                  </figure>
+                </div>
+              ),
+            };
+          })} />
         )}
       />
     ),

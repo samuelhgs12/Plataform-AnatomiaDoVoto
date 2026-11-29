@@ -158,10 +158,10 @@ export interface Degrau { decil: number; candidatos: number; eleitos: number; ta
  * disputa, 10 = os 10% que declararam mais), quantos se elegeram. Os décimos já vêm calculados dentro de cada disputa;
  * aqui só se somam estados e os dois grupos (com e sem quem já tinha o cargo). Decil 0 = não declarou bens.
  */
-export function escadaPatrimonio(linhas: LinhaDecil[], ano: number, cargo: string): { semBens: Degrau | null; degraus: Degrau[] } {
+export function escadaPatrimonio(linhas: LinhaDecil[], ano: number, cargo: string, semCargo = false): { semBens: Degrau | null; degraus: Degrau[] } {
   const soma = new Map<number, { candidatos: number; eleitos: number }>();
   for (const l of linhas) {
-    if (l.ano !== ano || l.cargo !== cargo) continue;
+    if (l.ano !== ano || l.cargo !== cargo || (semCargo && l.tinha_cargo)) continue;
     const s = soma.get(l.decil) ?? { candidatos: 0, eleitos: 0 };
     s.candidatos += Number(l.candidatos); s.eleitos += Number(l.eleitos);
     soma.set(l.decil, s);
@@ -171,6 +171,34 @@ export function escadaPatrimonio(linhas: LinhaDecil[], ano: number, cargo: strin
     return s && s.candidatos > 0 ? { decil, ...s, taxa: s.eleitos / s.candidatos } : null;
   };
   return { semBens: degrau(0), degraus: Array.from({ length: 10 }, (_, i) => degrau(i + 1)).filter((d): d is Degrau => d !== null) };
+}
+
+/** O degrau de um décimo (ou posição), se existir. */
+export function degrauDe(degraus: Degrau[], n: number): Degrau | null {
+  return degraus.find((d) => d.decil === n) ?? null;
+}
+
+/** A tabela pat_posicoes da q2: disputas de um eleito só, por posição no patrimônio (1 = o mais rico, 4 = 4º ou abaixo, 0 = sem bens). */
+export interface LinhaPosicao { ano: number; cargo: string; uf: string | null; reeleicao: boolean; posicao: number; candidatos: number; eleitos: number }
+
+/**
+ * Prefeito (e outros cargos de um eleito só): em quantas de cada 100 vezes venceu o candidato que era o mais rico da
+ * disputa, o 2º, o 3º, o 4º ou abaixo, e quem não declarou bens. Somam-se os estados. semReeleicao = só as disputas sem
+ * ninguém tentando a reeleição. O campo `decil` do Degrau guarda a posição (0 a 4).
+ */
+export function vitoriasPorPosicao(linhas: LinhaPosicao[], ano: number, cargo: string, semReeleicao = false): { semBens: Degrau | null; degraus: Degrau[] } {
+  const soma = new Map<number, { candidatos: number; eleitos: number }>();
+  for (const l of linhas) {
+    if (l.ano !== ano || l.cargo !== cargo || (semReeleicao && l.reeleicao)) continue;
+    const s = soma.get(l.posicao) ?? { candidatos: 0, eleitos: 0 };
+    s.candidatos += Number(l.candidatos); s.eleitos += Number(l.eleitos);
+    soma.set(l.posicao, s);
+  }
+  const degrau = (posicao: number): Degrau | null => {
+    const s = soma.get(posicao);
+    return s && s.candidatos > 0 ? { decil: posicao, ...s, taxa: s.eleitos / s.candidatos } : null;
+  };
+  return { semBens: degrau(0), degraus: [1, 2, 3, 4].map(degrau).filter((d): d is Degrau => d !== null) };
 }
 
 /** Quantas vezes a taxa do décimo mais rico é a do menos rico (com bens); null sem os dois ou com zero embaixo. */

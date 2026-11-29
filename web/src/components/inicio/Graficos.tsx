@@ -6,7 +6,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { caminho, escala } from "@/lib/grafico";
 import { hemiciclo, FAIXAS_VIES, posicaoNaEscala, type Renovacao } from "@/lib/legislativo";
 import { NIVEIS } from "@/lib/instrucao";
-import { ladoProporcional, ROTULO_PROPAGANDA, type Degrau, type PontoCarreira, type TipoPropaganda } from "@/lib/inicio";
+import { ladoProporcional, ROTULO_PROPAGANDA, type PontoCarreira, type TipoPropaganda } from "@/lib/inicio";
 
 
 const css = (o: Record<string, string | number>) => o as CSSProperties;
@@ -20,10 +20,12 @@ export interface SerieLinha { chave: string; rotulo: string; pontos: { ano: numb
  * Uma ou mais séries no tempo. Ano municipal = círculo, ano geral = quadrado (a forma, não só a cor, diz o tipo de
  * eleição). Cada ponto tem o valor escrito, que aparece ao passar o mouse ou focar; o primeiro e o último ficam sempre.
  */
-export function LinhaTempo({ series, formato, descricao, teto, piso = 0, rotulosFim = false }: {
+export function LinhaTempo({ series, formato, descricao, teto, piso = 0, rotulosFim = false, largura = 640, altura = 380 }: {
   series: SerieLinha[]; formato: (v: number) => string; descricao: string; teto?: number; piso?: number; rotulosFim?: boolean;
+  /** o tamanho do desenho (viewBox): menor quando o gráfico ocupa uma coluna estreita, para o texto não encolher */
+  largura?: number; altura?: number;
 }) {
-  const L = 640, A = 380, m = { e: 16, d: rotulosFim ? 120 : 28, c: 34, b: 34 };
+  const L = largura, A = altura, m = { e: 16, d: rotulosFim ? 120 : 28, c: 34, b: 34 };
   const anos = [...new Set(series.flatMap((s) => s.pontos.map((p) => p.ano)))].sort((a, b) => a - b);
   const max = teto ?? Math.max(...series.flatMap((s) => s.pontos.map((p) => p.valor))) * 1.15;
   const x = escala(anos[0], anos[anos.length - 1], m.e + 8, L - m.d);
@@ -88,22 +90,40 @@ export function QuadradosCusto({ itens, descricao }: { itens: { cargo: string; a
 
 // ---------- P2: a escada do patrimônio ----------
 
-export function Escada({ degraus, semBens, descricao }: { degraus: Degrau[]; semBens: Degrau | null; descricao: string }) {
-  const max = Math.max(...degraus.map((d) => d.taxa), semBens?.taxa ?? 0);
-  const coluna = (d: Degrau, rotulo: string, extra = "") => (
-    <li key={d.decil} className={`ini-degrau${extra}`} style={css({ "--h": `${(d.taxa / max) * 100}%`, "--i": d.decil })}>
-      <span className="ini-degrau-valor">{Math.round(d.taxa * 100)}</span>
-      <span className="ini-degrau-barra" />
-      <span className="ini-degrau-rotulo">{rotulo}</span>
-    </li>
-  );
+/** Uma coluna da escada: a taxa (eleitos de cada 100) e, se houver, a mesma taxa num recorte (a marca sobre a barra). */
+export interface ColunaEscada { chave: string; rotulo: string; taxa: number; recorte?: number | null; ponta?: "base" | "topo"; aParte?: boolean }
+
+/**
+ * A escada da pergunta 2: uma coluna por grupo de patrimônio, de quem declarou menos (esquerda) a quem declarou mais
+ * (direita); quem não declarou bens fica à parte, no fim, porque declarar zero não quer dizer ser o mais pobre. As duas
+ * pontas ganham cor e o número maior; a marca (traço) é o recorte sem quem já tinha o cargo.
+ */
+export function Escada({ colunas, eixo, marca, descricao }: { colunas: ColunaEscada[]; eixo: [string, string]; marca?: string; descricao: string }) {
+  const max = Math.max(...colunas.flatMap((c) => [c.taxa, c.recorte ?? 0]), 0.01);
+  const principais = colunas.filter((c) => !c.aParte), aParte = colunas.filter((c) => c.aParte);
+  // a pilha tem a altura do maior entre a barra e a marca: o número fica sempre acima dos dois
+  const coluna = (c: ColunaEscada, k: number) => {
+    const topo = Math.max(c.taxa, c.recorte ?? 0, 0.0001);
+    return (
+      <li key={c.chave} className={`ini-degrau${c.ponta ? ` ponta-${c.ponta}` : ""}${c.aParte ? " sem-bens" : ""}`} style={css({ "--h": `${(topo / max) * 100}%`, "--i": k })}>
+        <span className="ini-degrau-valor">{Math.round(c.taxa * 100)}</span>
+        <span className="ini-degrau-pilha">
+          <span className="ini-degrau-barra" style={css({ "--hb": `${(c.taxa / topo) * 100}%` })}>
+            {c.recorte != null && <i className="ini-degrau-marca" style={css({ "--m": `${(c.recorte / Math.max(c.taxa, 0.0001)) * 100}%` })}><em>{Math.round(c.recorte * 100)}</em></i>}
+          </span>
+        </span>
+        <span className="ini-degrau-rotulo">{c.rotulo}</span>
+      </li>
+    );
+  };
   return (
-    <div className="escada" role="img" aria-label={descricao}>
+    <div className="escada" role="img" aria-label={descricao} style={css({ "--n": principais.length, "--p": aParte.length })}>
       <ol>
-        {semBens && coluna(semBens, "sem bens", " sem-bens")}
-        {degraus.map((d) => coluna(d, d.decil === 1 ? "1º" : d.decil === 10 ? "10º" : `${d.decil}º`))}
+        {principais.map(coluna)}
+        {aParte.map((c, k) => coluna(c, principais.length + k))}
       </ol>
-      <p className="escada-eixo" aria-hidden="true"><span>declarou menos bens</span><span>declarou mais bens</span></p>
+      <p className="escada-eixo" aria-hidden="true"><span>{eixo[0]}</span><span>{eixo[1]}</span>{aParte.length > 0 && <span className="escada-eixo-aparte">à parte</span>}</p>
+      {marca && <p className="escada-legenda" aria-hidden="true"><span className="escada-l-barra">todos os candidatos</span><span className="escada-l-marca">{marca}</span></p>}
     </div>
   );
 }
