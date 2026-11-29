@@ -23,9 +23,13 @@ componentes recebem os dados prontos e só montam o HTML/SVG.
 - Exceção provisória: o mapa (`/mapa`) e a abertura da página inicial ainda leem JSON estático (`pipeline/export_static.py` → `web/public/data/mapa.json`,
   lido com `lerEstatico("mapa")` de `src/lib/data.ts`; tabelas `municipios`, `participacao`, `indicadores` e `dicionario`, as duas últimas com a coluna `censo` (2010 ou 2022: `censoDoAno`),
   tipos em `src/lib/abstencao.ts`), porque parte dos dados ainda vem do TSE, fora do banco (decisão 10).
-- Página inicial (`/`, `app/page.tsx`): uma seção por pergunta do dossiê (pergunta, resposta, gráfico, origem e o link para a
-  tela completa), na ordem de `ORDEM_SECOES`; toda conta em `src/lib/inicio.ts` (testes em `tests/inicio.test.ts`), gráficos
-  em `components/inicio/` e estilo em `app/inicio.css`. O mapa mora em `/mapa`; `next.config.mjs` redireciona `/` com
+- Página inicial (`/`, `app/page.tsx`): uma vitrine por pergunta do dossiê, na ordem de `ORDEM_SECOES`: a pergunta, uma
+  manchete com o número em destaque e o selo da fonte, o gráfico, no máximo uma frase de contexto e o link para a análise
+  no mesmo recorte. A manchete e a frase moram em `metodologia.ts` (`manchete`, por recorte, com `{valor}` e `**destaque**`,
+  preenchida por `preencher`; `contexto`); método e ressalvas ficam lá, não na home (só um `<details>` "Como calculamos"
+  quando a seção enganaria sem ele, ex.: um estado sem dado no ano). No máximo um controle por seção (cargo ou ano, com
+  `Abas grade`), que troca manchete, gráfico e link juntos; o padrão é o último ano com os seis estados (`ultimoAnoCompleto`).
+  Toda conta em `src/lib/inicio.ts` (testes em `tests/inicio.test.ts`), gráficos em `components/inicio/` e estilo em `app/inicio.css`. O mapa mora em `/mapa`; `next.config.mjs` redireciona `/` com
   parâmetro do mapa (`?ver=`, `?uf=`, `?cand=`…) para `/mapa`, e todo link novo do mapa deve começar com `/mapa`.
 - O que é **por candidatura** não é análise: fica no perfil (`candidato/[id]`), com um endpoint por bloco em
   `/api/candidaturas/<id>/...` e a mesma campanha escolhida (`?campanha=<id_candidatura>`) em todos os blocos. A evolução

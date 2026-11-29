@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, custosRecentes, deCada100, degrauDe, escadaPatrimonio, vitoriasPorPosicao, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
+  curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, ultimoAnoCompleto, preencher, propagandaEmOrdem, custosRecentes, deCada100, degrauDe, escadaPatrimonio, vitoriasPorPosicao, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
   instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, propagandaDe100, indicadorXAbstencao, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
   renovacaoDaCasa, resumoAbstencao, serieAbstencaoSeis, TECLAS, tipicosDoCargo, vezesTopoBase, viesProporcionais,
   type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaPosicao, type LinhaFontes, type LinhaMedianaQ8, type LinhaPermanencia, type LinhaPropaganda,
@@ -345,4 +345,41 @@ describe("custoPorEstado", () => {
 
 describe("faltando", () => {
   it("os estados sem linha", () => expect(faltando(["AP", "MG", "RR"], [{ uf: "MG" }])).toEqual(["AP", "RR"]));
+});
+
+describe("ultimoAnoCompleto", () => {
+  const ufs = ["AP", "MG"];
+  it("pega o ano mais novo com todos os estados do cargo", () => {
+    const ls = [
+      { ano: 2022, cargo: "Deputado federal", uf: "AP" }, { ano: 2022, cargo: "Deputado federal", uf: "MG" },
+      { ano: 2026, cargo: "Deputado federal", uf: "MG" }, { ano: 2026, cargo: "Governador", uf: "AP" },
+    ];
+    expect(ultimoAnoCompleto(ls, ufs, "Deputado federal")).toBe(2022);
+    expect(ultimoAnoCompleto(ls, ufs, "Senador")).toBeNull();
+  });
+  it("linha nacional (BR ou sem estado) conta como completa; sem cargo, olha todas as linhas", () => {
+    expect(ultimoAnoCompleto([{ ano: 2026, cargo: "Presidente", uf: "BR" }], ufs, "Presidente")).toBe(2026);
+    expect(ultimoAnoCompleto([{ ano: 2024, uf: "AP" }, { ano: 2024, uf: "MG" }, { ano: 2028, uf: "MG" }], ufs)).toBe(2024);
+    // um total (sem estado) ao lado de estados que faltam não completa o ano
+    expect(ultimoAnoCompleto([{ ano: 2026, cargo: "Deputado federal", uf: null }, { ano: 2026, cargo: "Deputado federal", uf: "MG" }], ufs, "Deputado federal")).toBeNull();
+  });
+});
+
+describe("preencher", () => {
+  it("troca as chaves e separa o destaque", () => {
+    expect(preencher("Em {ano}, **{n} de cada 100** se elegeram.", { ano: 2022, n: 21 })).toEqual([
+      { texto: "Em 2022, ", destaque: false }, { texto: "21 de cada 100", destaque: true }, { texto: " se elegeram.", destaque: false },
+    ]);
+  });
+  it("sem um valor, não devolve a frase", () => {
+    expect(preencher("Em {ano}, {n}.", { ano: 2022 })).toBeNull();
+    expect(preencher("Em {ano}.", { ano: null })).toBeNull();
+  });
+});
+
+describe("propagandaEmOrdem", () => {
+  it("põe os três tipos do maior para o menor e deixa de fora os outros gastos", () => {
+    const partes = [{ tipo: "fisica" as const, de100: 7 }, { tipo: "digital" as const, de100: 15 }, { tipo: "audiovisual" as const, de100: 4 }, { tipo: "resto" as const, de100: 74 }];
+    expect(propagandaEmOrdem(partes).map((p) => p.tipo)).toEqual(["digital", "fisica", "audiovisual"]);
+  });
 });

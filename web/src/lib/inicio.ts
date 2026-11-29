@@ -248,6 +248,15 @@ export type TipoPropaganda = "fisica" | "audiovisual" | "digital" | "resto";
 export const ROTULO_PROPAGANDA: Record<TipoPropaganda, string> = {
   fisica: "Impresso e de rua", audiovisual: "Rádio, TV e vídeo", digital: "Internet", resto: "Outros gastos da campanha",
 };
+/** Os tipos como aparecem no meio de uma frase ("R$ 33 foram para propaganda impressa e de rua"). */
+export const PROPAGANDA_NA_FRASE: Record<Exclude<TipoPropaganda, "resto">, string> = {
+  fisica: "propaganda impressa e de rua", audiovisual: "rádio, TV e vídeo", digital: "internet",
+};
+
+/** Os três tipos de propaganda do maior para o menor, sem "outros gastos": a manchete destaca o que levou mais. */
+export function propagandaEmOrdem<T extends { tipo: TipoPropaganda; de100: number }>(partes: T[]): (T & { tipo: Exclude<TipoPropaganda, "resto"> })[] {
+  return partes.filter((p): p is T & { tipo: Exclude<TipoPropaganda, "resto"> } => p.tipo !== "resto").sort((a, b) => b.de100 - a.de100);
+}
 
 /**
  * De cada R$ 100 que as campanhas do cargo gastaram (seis estados juntos), quanto foi para cada tipo de propaganda e
@@ -380,6 +389,42 @@ export function ultimoAnoDo(linhas: { ano: number; cargo: string }[], cargo: str
   let maior: number | null = null;
   for (const l of linhas) if (l.cargo === cargo && (maior === null || l.ano > maior)) maior = l.ano;
   return maior;
+}
+
+/**
+ * O último ano em que o cargo tem os estados todos (um cargo só com a linha nacional, sem estado ou "BR", como
+ * presidente, conta como completo). É o recorte padrão das seções da página inicial: a manchete fala de uma eleição inteira.
+ */
+export function ultimoAnoCompleto(linhas: { ano: number; cargo?: string; uf?: string | null }[], ufs: string[], cargo?: string): number | null {
+  const porAno = new Map<number, Set<string>>();
+  for (const l of linhas) {
+    if (cargo !== undefined && l.cargo !== cargo) continue;
+    const s = porAno.get(l.ano) ?? new Set<string>();
+    s.add(l.uf ?? "BR");
+    porAno.set(l.ano, s);
+  }
+  let maior: number | null = null;
+  // a linha nacional só basta quando o cargo não tem linhas por estado (presidente); um total ao lado dos estados não completa nada
+  for (const [ano, s] of porAno) if (((s.size === 1 && s.has("BR")) || ufs.every((u) => s.has(u))) && (maior === null || ano > maior)) maior = ano;
+  return maior;
+}
+
+/** Um pedaço da manchete; `destaque` é o trecho marcado (o número principal). */
+export interface Trecho { texto: string; destaque: boolean }
+
+/**
+ * Preenche o modelo de manchete de metodologia.ts: {chave} vira o valor e **…** marca o destaque. Devolve null se faltar
+ * algum valor: melhor não mostrar a frase do que mostrar uma frase com um buraco.
+ */
+export function preencher(modelo: string, valores: Record<string, string | number | null | undefined>): Trecho[] | null {
+  let faltou = false;
+  const cheio = modelo.replace(/\{(\w+)\}/g, (_, k: string) => {
+    const v = valores[k];
+    if (v === undefined || v === null || v === "") { faltou = true; return ""; }
+    return String(v);
+  });
+  if (faltou) return null;
+  return cheio.split("**").map((texto, i) => ({ texto, destaque: i % 2 === 1 })).filter((t) => t.texto !== "");
 }
 
 /** Os anos que aparecem nas linhas (só as do cargo, se ele for dado), do mais antigo ao mais novo. */

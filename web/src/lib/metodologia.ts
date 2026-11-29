@@ -27,6 +27,13 @@ export interface Metodologia {
   sql: string[];
   /** linha de fonte que a página da análise mostra no rodapé */
   fonte?: string;
+  /**
+   * Página inicial: a manchete de cada recorte da seção, por chave ("padrao" quando a seção não tem controle). {nome} vem
+   * dos mesmos dados do gráfico (preencher, em src/lib/inicio.ts) e **…** é o número em destaque. Até ~35 palavras.
+   */
+  manchete?: Record<string, string>;
+  /** Página inicial: no máximo uma frase sob o gráfico (o que a medida é, ou o principal "isso não prova"). */
+  contexto?: string;
 }
 
 export const REPOSITORIO = "https://github.com/samuelhgs12/Plataform-AnatomiaDoVoto";
@@ -81,6 +88,8 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "A outra metade da pergunta, a votação por partido, ainda não tem página.",
     ],
     sql: ["pipeline/sql/mapa.sql"],
+    manchete: { padrao: "A abstenção nos seis estados subiu de {antes} em {anoAntes} para **{depois} em {ano}**." },
+    contexto: "Abstenção é a parte dos eleitores aptos que não foi à urna no 1º turno.",
   },
 
   dinheiro: {
@@ -126,9 +135,17 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Gasto por candidato (a fórmula do enunciado) = gasto de quem disputou ÷ número de candidatos que disputaram. Só titulares e eleições ordinárias; vagas conforme o TSE.",
       "Candidato que não entregou a prestação final conta com gasto zero (são poucos: cerca de 1% do valor). Não há dados de despesas antes de 2018 na base.",
       "Valores exatamente como declarados ao TSE em cada eleição, sem nenhum ajuste.",
+      "Uma vaga de prefeito numa cidade pequena e outra numa capital não se comparam direto. Por isso as cidades são agrupadas pelo tamanho do eleitorado, e cada grupo mostra a cidade típica: a do meio da fila quando todas são postas em ordem (a mediana).",
+      "Gasto por eleitor é o mesmo gasto dividido pelos eleitores aptos da cidade (ou do estado, para deputado).",
     ],
     limites: ["Não é salário nem o custo do mandato.", "Valores sem correção pela inflação."],
     sql: ["api/app/analises/q1.sql"],
+    manchete: {
+      prefeito: "Ser prefeito numa cidade com {maior} custa **{vezes} vezes mais** que numa com {menor}: {vagaMaior} contra {vagaMenor} por vaga, em {ano}.",
+      vereador: "Na eleição de vereador de {ano}, as campanhas gastaram {eleitorMenor} por eleitor nas cidades com {menor} e **{eleitorMaior} nas com {maior}**.",
+      deputado: "Em {ano}, as campanhas a deputado federal gastaram de {eleitorMin} por eleitor ({ufMin}) a **{eleitorMax} por eleitor ({ufMax})**.",
+    },
+    contexto: "Cada cidade é comparada só com as do mesmo tamanho, nos valores declarados ao TSE, sem correção pela inflação.",
   },
 
   p2: {
@@ -162,8 +179,14 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "O patrimônio é o declarado pelo candidato: bens podem estar em nome de outras pessoas, com valor desatualizado ou digitado errado.",
       "Com poucos candidatos (cidades pequenas, uma disputa de governador), as porcentagens mudam muito com uma pessoa a mais ou a menos.",
       "2026: o Amapá ainda não tem o resultado final na base (nenhum eleito), então as disputas de lá ficam fora desse ano; as eleições anteriores têm os seis estados. Como cada candidato é comparado só com a própria disputa, o recorte não muda a conta dos outros estados.",
+      "Na página inicial, governador e senador ficam de fora: são seis disputas por eleição, poucas para uma conclusão.",
     ],
     sql: ["api/app/analises/q2.sql"],
+    manchete: {
+      decimos: "Entre os candidatos a {cargo} em {ano}, os 10% que declararam mais bens se elegeram **{topo} vezes em cada 100**; os 10% que declararam menos, {base}.",
+      prefeito: "Nas eleições para prefeito de {ano}, o candidato mais rico da cidade venceu **{topo} de cada 100 disputas**; quem era o 4º mais rico ou abaixo, {base}.",
+    },
+    contexto: "O traço mostra a mesma conta sem quem já tinha o cargo: quem tem mais bens muitas vezes já tem um mandato.",
   },
 
   p8: {
@@ -184,12 +207,15 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "A resposta “Sim” ou “Não” só aparece quando a diferença entre os grupos é grande demais para ser acaso (teste estatístico, 95% de confiança) e de pelo menos 20%; com poucos candidatos, a página diz que não dá para afirmar.",
       "Não há dados de receita antes de 2018 na base, por isso não dá para comparar com o tempo em que empresas podiam doar (até 2015).",
       "Valores em reais da época, sem correção pela inflação.",
+      "Página inicial (deputado federal): em cada estado, quem recebeu dinheiro público para a campanha é dividido em quatro grupos do mesmo tamanho, do que recebeu menos ao que recebeu mais; quem não recebeu nada fica à parte. Dinheiro público é o do Fundo Eleitoral e do Fundo Partidário, que os partidos distribuem.",
     ],
     limites: [
       "Não dá para comparar com o tempo em que empresas podiam doar (até 2015): não há receitas antes de 2018 na base.",
       "Com diferença estatística, não quer dizer causa.",
     ],
     sql: ["api/app/analises/q8.sql"],
+    manchete: { padrao: "Entre os candidatos a deputado federal em {ano}, o quarto que mais recebeu dinheiro público se elegeu **{topo} vezes em cada 100**; os outros grupos, no máximo {fora}." },
+    contexto: "Andar junto não prova que o dinheiro faz ganhar: os partidos mandam mais dinheiro para quem já tem mais chance.",
   },
 
   p4: {
@@ -218,6 +244,8 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Município sem prefeito eleito na eleição ordinária (eleição anulada, por exemplo) aparece sem prefeito.",
     ],
     sql: ["api/app/analises/q4.sql"],
+    manchete: { padrao: "Em {ano}, **{eleitos} de cada 100** prefeitos e vereadores eleitos tinham curso superior completo. Na população de 18 anos ou mais, {populacao}." },
+    contexto: "O grau dos eleitos é o que cada um declarou ao TSE; o da população vem do Censo 2022.",
   },
 
   p6: {
@@ -249,6 +277,8 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Correlação não é causa: idade, renda, região e religião andam juntas.",
     ],
     sql: ["api/app/analises/vies.sql"],
+    manchete: { padrao: "Em {anoAntes}, {jovensAntes} de cada 100 eleitores tinham de 16 a 29 anos e {idososAntes}, 60 anos ou mais. **Em {ano}, eram {jovens} e {idosos}**." },
+    contexto: "Eleitores aptos dos seis estados, pela idade no dia da eleição.",
   },
 
   p7: {
@@ -282,6 +312,8 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Cada cargo tem só os anos em que foi disputado: três pontos nos cargos das eleições gerais (2018, 2022, 2026) e dois nos municipais (2020, 2024).",
     ],
     sql: ["api/app/analises/vies.sql"],
+    manchete: { padrao: "Nos votos para deputado federal dos seis estados, o viés foi de {antes} em {anoAntes} a **{depois} em {ano}**, numa escala de −100 (esquerda) a +100 (direita)." },
+    contexto: "É o viés dos partidos votados, não o de cada eleitor.",
   },
 
   p5: {
@@ -308,6 +340,8 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "A conta do puxador olha só a fase do quociente: sem os votos dele, as sobras também mudariam, mas dependem das outras listas.",
     ],
     sql: ["api/app/analises/q5.sql", "api/app/analises/cadeiras.sql"],
+    manchete: { padrao: "Para deputado, a parte dos votos dada só ao partido foi de {antes} em {anoAntes} a **{depois} em {ano}**." },
+    contexto: "Voto de legenda é digitar na urna só os dois números do partido e confirmar, sem escolher um candidato.",
     fonte: "Fonte: TSE, dados abertos; banco do projeto BDR. Cargos proporcionais, 1º turno, eleições ordinárias, em AP, ES, MG, PE, RJ e RR.",
   },
 
@@ -332,6 +366,8 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Material recebido pronto do partido não aparece.",
     ],
     sql: ["api/app/queries/pecas_geral.sql", "api/app/queries/pecas_eleitos.sql", "api/app/queries/pecas_municipio.sql", "api/app/queries/propaganda_totais.sql", "api/app/queries/propaganda_categorias.sql", "api/app/analises/q9.sql"],
+    manchete: { padrao: "De cada R$ 100 que as campanhas a {cargo} gastaram em {ano}, **R$ {v1} foram para {t1}**, R$ {v2} para {t2} e R$ {v3} para {t3}." },
+    contexto: "Impresso e de rua reúne santinhos, adesivos, jornais e carros de som.",
   },
 
   p10: {
@@ -353,6 +389,8 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Retenção por turma de estreia e trocas de partido no conjunto ainda não têm página.",
     ],
     sql: ["api/app/queries/candidato_carreira.sql", "api/app/analises/q10.sql"],
+    manchete: { padrao: "De quem estreou eleito em {turma}, **{disputam} de cada 100 ainda disputavam eleições {anos} anos depois**, e {elegem} ainda se elegiam." },
+    contexto: "A turma de um ano são as pessoas cuja primeira candidatura na base foi nesse ano; cada uma é seguida mesmo quando troca de partido ou de cargo.",
   },
 
   candidato: {
@@ -407,6 +445,11 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Valores de campanha sem correção pela inflação; não há despesas antes de 2018.",
     ],
     sql: ["api/app/analises/legislativo.sql"],
+    manchete: {
+      caindo: "Cada vez menos gente nova: na Câmara, os estreantes eram {antes} de cada 100 eleitos dos seis estados em {anoAntes}; **em {ano}, {depois}**.",
+      padrao: "Na Câmara, os estreantes eram {antes} de cada 100 eleitos dos seis estados em {anoAntes}; **em {ano}, {depois}**.",
+    },
+    contexto: "Estreante é quem não tinha nenhuma vitória na base, de 1998 em diante e nestes seis estados.",
   },
 };
 
