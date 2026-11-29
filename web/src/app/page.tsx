@@ -6,7 +6,7 @@ import { BotaoBusca } from "@/components/inicio/BotaoBusca";
 import { IndiceTeclas } from "@/components/inicio/IndiceTeclas";
 import { Abas } from "@/components/inicio/Abas";
 import {
-  BarrasPares, ColunasTaxa, CurvaCarreira, Escada, GradeTipos, HaltereEstados, LegendaFormas, LegendaRenovacao, LinhaTempo, MiniPlenario, QuadradosCusto,
+  BarrasPares, ColunasTaxa, CurvaCarreira, DoisPaineis, Escada, GradeTipos, HaltereEstados, LegendaFormas, LegendaRenovacao, LinhaTempo, MiniPlenario,
   ReguaVies, TelaLegenda, TendenciaEstreantes,
 } from "@/components/inicio/Graficos";
 import { lerAnalise } from "@/lib/api";
@@ -20,10 +20,11 @@ import { ANOS_LEGISLATIVO, faixaVies, ROTULO_FAIXA, semResultado, UFS_PROJETO, t
 import type { LinhaLegenda } from "@/lib/legenda";
 import type { LinhaEleitosInstrucao, LinhaPopulacaoInstrucao } from "@/lib/instrucao";
 import type { LinhaEleitorado, LinhaVies, LinhaVotados } from "@/lib/vies";
-import { inteiro, pct, reais } from "@/lib/format";
+import { brl, brlCentavos, inteiro, pct, reais } from "@/lib/format";
+import type { LinhaResumo } from "@/lib/territorio";
 import {
-  curvaCarreira, custosRecentes, deCada100, escadaPatrimonio, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
-  instrucaoComparada, legendaPorAno, lerRelacao, ORDEM_SECOES, pontoEm, propagandaDe100, quintosDoAno, indicadorXAbstencao, abstencaoPorEstado, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno, sempreCaindo, renovacaoDaCasa,
+  curvaCarreira, deCada100, escadaPatrimonio, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
+  instrucaoComparada, legendaPorAno, lerRelacao, ORDEM_SECOES, pontoEm, propagandaDe100, quintosDoAno, indicadorXAbstencao, abstencaoPorEstado, custoPorPorte, contrastePortes, custoPorEstado, faltando, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno, sempreCaindo, renovacaoDaCasa,
   resumoAbstencao, serieAbstencaoSeis, TECLAS, ultimoAnoDo, viesProporcionais,
   type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaFontes, type LinhaPermanencia, type LinhaPropaganda, type LinhaSucessoQ8,
 } from "@/lib/inicio";
@@ -69,7 +70,7 @@ function Secao({ id, titulo, variante = "", resposta, explica, origem, fonte, ac
 }
 
 export default async function Inicio() {
-  const [dados, q1, q2, q8, q9, q5, leg, q10, q4, eleitorado, votados, vies] = await Promise.all([
+  const [dados, q1, q2, q8, q9, q5, leg, q10, q4, eleitorado, votados, vies, mun] = await Promise.all([
     lerEstatico("mapa"),
     lerAnalise("q1", ["custo"]),
     lerAnalise("q2", ["pat_decis"]),
@@ -82,6 +83,7 @@ export default async function Inicio() {
     lerAnalise("vies", ["eleitorado"]),   // uma tabela por pedido: cada resposta fica abaixo de 2 MB (cache do Next)
     lerAnalise("vies", ["votados"]),
     lerAnalise("vies", ["vies"]),
+    lerAnalise("municipios", ["resumo"]),   // P1: o custo de prefeito e vereador por porte da cidade
   ]);
 
   // ---------- abertura e P3: abstenção (mapa.json) ----------
@@ -102,8 +104,14 @@ export default async function Inicio() {
 
   // ---------- P1: custo da cadeira ----------
   const custo = comoObjetos<LinhaCusto>(q1?.custo);
-  const custos = custosRecentes(custo, ["Vereador", "Prefeito", "Deputado estadual", "Deputado federal", "Senador", "Governador"]);
-  const custoFed = custoNoTempo(custo, "Deputado federal");
+  // P1: cargos municipais comparados entre cidades do mesmo porte (por vaga e por eleitor); deputados, por estado e por eleitor
+  const resumoMun = comoObjetos<LinhaResumo>(mun?.resumo);
+  const anoMun = resumoMun.length ? Math.max(...resumoMun.map((l) => l.ano)) : null;
+  const portesPref = anoMun !== null ? custoPorPorte(resumoMun, anoMun, "Prefeito") : [];
+  const portesVer = anoMun !== null ? custoPorPorte(resumoMun, anoMun, "Vereador") : [];
+  const contraste = contrastePortes(portesPref), contrasteVer = contrastePortes(portesVer);
+  const anoDep = ultimoAnoDo(custo, "Deputado federal");
+  const estadosDep = anoDep !== null ? custoPorEstado(custo, participacao, municipios, anoDep, "Deputado federal") : [];
 
   // ---------- P2: patrimônio ----------
   const decis = comoObjetos<LinhaDecil>(q2?.pat_decis);
@@ -173,6 +181,7 @@ export default async function Inicio() {
   const viesFed = seriesVies.find((s) => s.chave === "dep-federal");
 
   const n = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const porEleitor = (v: number) => (v < 10 ? brlCentavos(v) : brl(v));   // R$ 4,65 ou R$ 33
   const lista = (xs: string[]) => new Intl.ListFormat("pt-BR").format(xs);
 
   const secoes: Record<IdSecao, ReactNode> = {
@@ -211,42 +220,54 @@ export default async function Inicio() {
     p1: (
       <Secao
         id="p1" fonte="TSE · contas declaradas" titulo="Quanto custa uma cadeira?" variante="secao--larga secao--chao"
-        aviso={custoFed.length < 2}
-        resposta={custoFed.length >= 2 && <>
-          O gasto das campanhas por vaga de deputado federal foi de {reais(custoFed[0].porVaga)} em {custoFed[0].ano} para <strong>{reais(custoFed[1].porVaga)} em {custoFed[1].ano}</strong>
-          {custoFed[1].porVaga / custoFed[0].porVaga >= 2 ? ": mais que o dobro em uma eleição" : ""}.
-          {custoFed.length > 2 && <> Em {custoFed[custoFed.length - 1].ano}, {reais(custoFed[custoFed.length - 1].porVaga)}.</>}
+        aviso={!contraste}
+        resposta={contraste && <>
+          Ser prefeito numa cidade com {contraste.maior.rotulo} custa <strong>{Math.round(contraste.vezesVaga)} vezes mais</strong> que numa com {contraste.menor.rotulo}: {reais(contraste.maior.porVaga)} contra {reais(contraste.menor.porVaga)} por vaga, na cidade típica de cada grupo em {anoMun}.
+          {contraste.menor.porEleitor > contraste.maior.porEleitor
+            ? <> Mas, por eleitor, as cidades pequenas gastam mais: <strong>{porEleitor(contraste.menor.porEleitor)} contra {porEleitor(contraste.maior.porEleitor)}</strong>.</>
+            : <> Por eleitor, a diferença cai para {porEleitor(contraste.maior.porEleitor)} contra {porEleitor(contraste.menor.porEleitor)}.</>}
         </>}
-        explica={<p>A conta soma o que todas as campanhas ao cargo declararam ao TSE, inclusive as que perderam, e divide pelo número de vagas. Não é salário nem o custo do mandato. Os valores são os da época, sem correção pela inflação, então parte da alta é a inflação do período.</p>}
-        origem="TSE, prestação de contas final · titulares, eleições ordinárias · não há despesas antes de 2018 na base"
-        acao={{ rotulo: "Ver o gasto por vaga, cidade por cidade", href: "/mapa?ver=dinheiro#mapa" }}
-        grafico={custoFed.length > 0 && (
-          <Abas nome="custo" legenda="O que comparar no custo da cadeira" itens={[
-            {
-              rotulo: "Deputado federal, eleição a eleição",
-              conteudo: (
-                <figure className="grafico">
-                  <QuadradosCusto
-                    itens={custoFed.map((c) => ({ cargo: "Deputado federal", ano: c.ano, valor: reais(c.porVaga), bruto: c.porVaga }))}
-                    descricao={`Gasto das campanhas por vaga de deputado federal, nos seis estados: ${custoFed.map((c) => `${c.ano}, ${reais(c.porVaga)}`).join("; ")}. A área de cada quadrado é proporcional ao valor.`}
-                  />
-                  <figcaption className="nota">A área de cada quadrado é proporcional ao gasto por vaga. Valores da época.</figcaption>
-                </figure>
-              ),
-            },
-            ...(custos.length > 0 ? [{
-              rotulo: "Todos os cargos",
-              conteudo: (
-                <figure className="grafico">
-                  <QuadradosCusto
-                    itens={custos.map((c) => ({ cargo: c.cargo, ano: c.ano, valor: reais(c.porVaga), bruto: c.porVaga }))}
-                    descricao={`Gasto das campanhas por vaga, nos seis estados, na eleição mais recente de cada cargo: ${custos.map((c) => `${c.cargo} (${c.ano}), ${reais(c.porVaga)}`).join("; ")}. A área de cada quadrado é proporcional ao valor.`}
-                  />
-                  <figcaption className="nota">A eleição mais recente de cada cargo; a área de cada quadrado é proporcional ao gasto por vaga.</figcaption>
-                </figure>
-              ),
-            }] : []),
-          ]} />
+        explica={<>
+          <p>Uma vaga de prefeito numa cidade pequena e outra numa capital não se comparam direto. Por isso as cidades são agrupadas pelo tamanho do eleitorado, e cada grupo mostra a cidade típica: a do meio da fila quando todas são postas em ordem (a mediana).</p>
+          <p>Gasto por vaga é o que todas as campanhas ao cargo declararam ao TSE, inclusive as que perderam, dividido pelas vagas; gasto por eleitor é o mesmo valor dividido pelos eleitores aptos da cidade. Não é salário nem o custo do mandato.</p>
+          {contrasteVer && contrasteVer.menor.porEleitor < contrasteVer.maior.porEleitor && (
+            <p>Com vereador acontece o contrário: por eleitor, o gasto sobe com o tamanho da cidade, de {porEleitor(contrasteVer.menor.porEleitor)} para {porEleitor(contrasteVer.maior.porEleitor)}.</p>
+          )}
+        </>}
+        origem={`TSE, prestação de contas final e eleitorado apto · ${anoMun ?? ""}, cidades com gasto declarado · valores da época`}
+        acao={{ rotulo: "Comparar a sua cidade com as do mesmo porte", href: "/mapa?ver=dinheiro#mapa" }}
+        grafico={portesPref.length > 1 && (
+          <Abas nome="custo" legenda="Cargo do custo da cadeira" itens={[
+            { cargo: "Prefeito", faixas: portesPref },
+            { cargo: "Vereador", faixas: portesVer },
+          ].filter((x) => x.faixas.length > 1).map((x) => ({
+            rotulo: `${x.cargo} ${anoMun}`,
+            conteudo: (
+              <figure className="grafico">
+                <DoisPaineis
+                  titulos={["Gasto por vaga", "Gasto por eleitor"]}
+                  linhas={x.faixas.map((f) => ({
+                    chave: f.chave, rotulo: f.rotulo.replace(" eleitores", ""), sub: `${inteiro(f.cidades)} cidades`,
+                    a: f.porVaga, aTexto: reais(f.porVaga), b: f.porEleitor, bTexto: porEleitor(f.porEleitor), faixa: [f.p10, f.p90],
+                  }))}
+                  descricao={`${x.cargo}, ${anoMun}, cidades agrupadas pelo eleitorado. ${x.faixas.map((f) => `${f.rotulo}: ${reais(f.porVaga)} por vaga e ${porEleitor(f.porEleitor)} por eleitor`).join("; ")}.`}
+                />
+                <p className="dp-nota"><span className="dp-n-marca">cidade típica do grupo</span><span className="dp-n-faixa">onde fica a maioria das cidades (do 10º ao 90º percentil)</span></p>
+              </figure>
+            ),
+          })).concat(estadosDep.length > 1 ? [{
+            rotulo: `Deputado federal ${anoDep}`,
+            conteudo: (
+              <figure className="grafico">
+                <DoisPaineis
+                  titulos={["Gasto por vaga", "Gasto por eleitor"]}
+                  linhas={estadosDep.map((e) => ({ chave: e.uf, rotulo: NOME_UF[e.uf] ?? e.uf, a: e.porVaga, aTexto: reais(e.porVaga), b: e.porEleitor, bTexto: porEleitor(e.porEleitor) }))}
+                  descricao={`Deputado federal, ${anoDep}, por estado: ${estadosDep.map((e) => `${NOME_UF[e.uf] ?? e.uf}, ${reais(e.porVaga)} por vaga e ${porEleitor(e.porEleitor)} por eleitor`).join("; ")}.`}
+                />
+                <p className="dp-nota"><span>As vagas de cada estado dependem da população, com mínimo de 8 e máximo de 70 deputados: estados com poucos eleitores têm mais vagas por eleitor.{faltando(UFS_PROJETO, estadosDep).length > 0 && <> Sem prestação de contas de {anoDep} na base: {lista(faltando(UFS_PROJETO, estadosDep).map((u) => NOME_UF[u] ?? u))}.</>}</span></p>
+              </figure>
+            ),
+          }] : [])} />
         )}
       />
     ),

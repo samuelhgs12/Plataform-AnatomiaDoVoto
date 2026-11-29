@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  curvaCarreira, custoPorVaga, sempreCaindo, quintosDoAno, ultimoAnoDo, custosRecentes, deCada100, escadaPatrimonio, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
+  curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, custosRecentes, deCada100, escadaPatrimonio, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
   instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, propagandaDe100, indicadorXAbstencao, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
   renovacaoDaCasa, resumoAbstencao, serieAbstencaoSeis, TECLAS, tipicosDoCargo, vezesTopoBase, viesProporcionais,
   type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaFontes, type LinhaMedianaQ8, type LinhaPermanencia, type LinhaPropaganda,
@@ -274,4 +274,42 @@ describe("sempreCaindo", () => {
     expect(sempreCaindo([{ parte: 0.3 }, { parte: 0.4 }, { parte: 0.1 }])).toBe(false);
     expect(sempreCaindo([{ parte: 0.3 }])).toBe(false);
   });
+});
+
+describe("percentil", () => {
+  it("posto mais próximo", () => {
+    expect(percentil([5, 1, 4, 2, 3, 6, 7, 8, 9, 10], 0.1)).toBe(1);
+    expect(percentil([5, 1, 4, 2, 3, 6, 7, 8, 9, 10], 0.9)).toBe(9);
+    expect(percentil([], 0.5)).toBeNull();
+  });
+});
+
+const r = (o: Partial<{ ano: number; eleitorado: number | null; prefeito_gasto: number; vereador_gasto: number; vereador_vagas: number }>) =>
+  ({ ano: 2024, eleitorado: 1000, prefeito_gasto: 10000, vereador_gasto: 9000, vereador_vagas: 9, ...o });
+
+describe("custoPorPorte e contrastePortes", () => {
+  it("agrupa pelo porte (faixas de PORTES) com a mediana por vaga e por eleitor", () => {
+    const f = custoPorPorte([r({}), r({ eleitorado: 2000, prefeito_gasto: 30000 }), r({ eleitorado: 300_000, prefeito_gasto: 6e6 }), r({ prefeito_gasto: 0 }), r({ ano: 2020 }), r({ eleitorado: null })], 2024, "Prefeito");
+    expect(f.map((x) => x.chave)).toEqual(["ate5", "mais200"]);
+    expect(f[0]).toMatchObject({ cidades: 2, porVaga: 20000, porEleitor: 12.5 });
+    expect(f[1]).toMatchObject({ cidades: 1, porVaga: 6e6, porEleitor: 20 });
+    expect(contrastePortes(f)!.vezesVaga).toBe(300);
+    expect(contrastePortes(f.slice(0, 1))).toBeNull();
+  });
+  it("vereador divide pelas vagas da cidade", () => {
+    expect(custoPorPorte([r({})], 2024, "Vereador")[0]).toMatchObject({ porVaga: 1000, porEleitor: 9 });
+  });
+});
+
+describe("custoPorEstado", () => {
+  it("gasto do estado por vaga e por eleitor apto da mesma eleição", () => {
+    const muns = [{ id_municipio: 1, cod_ibge: "1", nome: "", uf: "MG" }, { id_municipio: 2, cod_ibge: "2", nome: "", uf: "AP" }];
+    const part = [p({ id_municipio: 1, aptos: 1000 }), p({ id_municipio: 2, aptos: 100 }), p({ id_municipio: 1, ano: 2018, aptos: 5 })];
+    const e = custoPorEstado([c({ uf: "MG", vagas: 10, gasto_total: 5000 }), c({ uf: "AP", vagas: 2, gasto_total: 1000 }), c({ uf: null })], part, muns, 2022, "Deputado federal");
+    expect(e).toEqual([{ uf: "MG", porVaga: 500, porEleitor: 5 }, { uf: "AP", porVaga: 500, porEleitor: 10 }]);
+  });
+});
+
+describe("faltando", () => {
+  it("os estados sem linha", () => expect(faltando(["AP", "MG", "RR"], [{ uf: "MG" }])).toEqual(["AP", "RR"]));
 });

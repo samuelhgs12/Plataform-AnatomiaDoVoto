@@ -1,5 +1,6 @@
 // A página inicial (/): as perguntas do dossiê respondidas em uma rolagem. Toda conta mora aqui: a página lê as tabelas
 // das análises (e o mapa.json), chama estas funções e só desenha. Nenhum número é escrito à mão: tudo sai das linhas.
+import { mediana, porteDe, PORTES, type LinhaResumo } from "./territorio";
 import { censoDoAno, classe, correlacao, indicadoresPorMunicipio, quantis, somarParticipacao, taxaDe, type LinhaIndicador, type LinhaMunicipio, type LinhaParticipacao } from "./abstencao";
 import type { LinhaLegenda } from "./legenda";
 import type { LinhaCadeira, Casa, Renovacao } from "./legislativo";
@@ -399,3 +400,67 @@ export function estreantesPorAno(linhas: LinhaCadeira[], casa: Casa): { ano: num
 
 /** Se a série cai a cada passo (para escrever "cada vez menos" só quando for verdade). */
 export const sempreCaindo = (serie: { parte: number }[]) => serie.length > 1 && serie.every((p, i) => i === 0 || p.parte < serie[i - 1].parte);
+
+// ---------- P1 justa: o custo por porte da cidade e por eleitor ----------
+
+/** Percentil q (0 a 1) pelo posto mais próximo; null sem valores. */
+export function percentil(valores: number[], q: number): number | null {
+  if (!valores.length) return null;
+  const v = [...valores].sort((a, b) => a - b);
+  return v[Math.min(v.length - 1, Math.max(0, Math.ceil(q * v.length) - 1))];
+}
+
+export type CargoMunicipal = "Prefeito" | "Vereador";
+
+/**
+ * O custo de um cargo municipal em cidades do mesmo porte (faixas de eleitorado de PORTES, as do mapa). Em cada faixa,
+ * o valor típico (mediana) das cidades: o gasto de todas as campanhas ao cargo por vaga e por eleitor apto, e a faixa
+ * em que fica a maioria das cidades no gasto por eleitor (do 10º ao 90º percentil). Entram só cidades com gasto
+ * declarado, eleitorado e vagas.
+ */
+export interface CustoPorte { chave: string; rotulo: string; cidades: number; porVaga: number; porEleitor: number; p10: number; p90: number }
+
+export function custoPorPorte(linhas: Pick<LinhaResumo, "ano" | "eleitorado" | "prefeito_gasto" | "vereador_gasto" | "vereador_vagas">[], ano: number, cargo: CargoMunicipal): CustoPorte[] {
+  const grupos = new Map<string, { vaga: number[]; eleitor: number[] }>();
+  for (const l of linhas) {
+    const eleitorado = Number(l.eleitorado ?? 0);
+    const gasto = Number(cargo === "Prefeito" ? l.prefeito_gasto : l.vereador_gasto);
+    const vagas = cargo === "Prefeito" ? 1 : Number(l.vereador_vagas);
+    const porte = porteDe(eleitorado);
+    if (l.ano !== ano || !porte || !(gasto > 0) || !(vagas > 0)) continue;
+    const g = grupos.get(porte.chave) ?? { vaga: [], eleitor: [] };
+    g.vaga.push(gasto / vagas); g.eleitor.push(gasto / eleitorado);
+    grupos.set(porte.chave, g);
+  }
+  return PORTES.flatMap((p) => {
+    const g = grupos.get(p.chave);
+    if (!g) return [];
+    return [{ chave: p.chave, rotulo: p.rotulo, cidades: g.vaga.length, porVaga: mediana(g.vaga)!, porEleitor: mediana(g.eleitor)!, p10: percentil(g.eleitor, 0.1)!, p90: percentil(g.eleitor, 0.9)! }];
+  });
+}
+
+/** A menor e a maior faixa de porte, e quantas vezes a vaga da maior custa a da menor. */
+export function contrastePortes(faixas: CustoPorte[]): { menor: CustoPorte; maior: CustoPorte; vezesVaga: number } | null {
+  if (faixas.length < 2) return null;
+  const menor = faixas[0], maior = faixas[faixas.length - 1];
+  return menor.porVaga > 0 ? { menor, maior, vezesVaga: maior.porVaga / menor.porVaga } : null;
+}
+
+/**
+ * Deputados: o gasto de todas as campanhas ao cargo em cada estado, por vaga e por eleitor apto (os aptos do 1º turno da
+ * mesma eleição, do mapa.json). As vagas já crescem com a população do estado; o "por eleitor" tira o resto do tamanho.
+ */
+export function custoPorEstado(custo: LinhaCusto[], participacao: LinhaParticipacao[], municipios: LinhaMunicipio[], ano: number, cargo: string): { uf: string; porVaga: number; porEleitor: number }[] {
+  const uf = new Map(municipios.map((m) => [m.id_municipio, m.uf]));
+  const aptos = new Map<string, number>();
+  for (const l of participacao) {
+    const u = uf.get(l.id_municipio);
+    if (l.ano === ano && u) aptos.set(u, (aptos.get(u) ?? 0) + Number(l.aptos));
+  }
+  return custo.filter((l) => l.ano === ano && l.cargo === cargo && l.uf && Number(l.vagas) > 0 && (aptos.get(l.uf) ?? 0) > 0)
+    .map((l) => ({ uf: l.uf!, porVaga: Number(l.gasto_total) / Number(l.vagas), porEleitor: Number(l.gasto_total) / aptos.get(l.uf!)! }))
+    .sort((a, b) => a.porEleitor - b.porEleitor);
+}
+
+/** Os estados do recorte que não aparecem numa lista (para dizer o que ficou de fora, em vez de sumir calado). */
+export const faltando = (todos: string[], presentes: { uf: string }[]) => todos.filter((u) => !presentes.some((p) => p.uf === u));

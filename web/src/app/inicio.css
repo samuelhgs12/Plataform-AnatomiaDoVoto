@@ -561,3 +561,33 @@
 .haltere-trilho { margin-right: 4.2em; }
 .haltere-escala { margin-right: 4.2em; }
 .quadrados { grid-template-columns: repeat(auto-fit, minmax(110px, 200px)); }
+
+/* ---------- P1: dois painéis (por vaga | por eleitor) ---------- */
+.dois-paineis { display: grid; gap: 6px; }
+.dois-paineis ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.dp-linha { display: grid; grid-template-columns: 11em minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 28px; }
+.dp-cabeca { font-size: 14px; padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.dp-rotulo { font-size: 14.5px; font-weight: 500; line-height: 1.2; }
+.dp-rotulo small { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.dp-barra { position: relative; height: 30px; }
+.dp-barra i { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p) * 100%); min-width: 2px; border-radius: 3px; background: var(--tinta); transform-origin: 0 50%; }
+.dp-barra b { position: absolute; top: 50%; translate: 0 -50%; left: calc(var(--p) * 100% + 8px); font-size: 14px; white-space: nowrap; }
+.dp-barra.dentro b { left: auto; right: calc((1 - var(--p)) * 100% + 8px); color: var(--sobre-tinta); }
+.dp-ponto { position: relative; height: 30px; margin-right: 4.5em; }
+.dp-ponto::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
+.dp-faixa { position: absolute; top: calc(50% - 4px); height: 8px; left: calc(var(--de) * 100%); width: calc((var(--ate) - var(--de)) * 100%); border-radius: 4px; background: color-mix(in srgb, var(--corrige) 28%, transparent); }
+.dp-marca { position: absolute; top: 50%; left: calc(var(--x) * 100%); width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--corrige); box-shadow: 0 0 0 3px var(--panel); }
+.dp-ponto b { position: absolute; top: 50%; translate: 0 -50%; left: calc(var(--ate) * 100% + 12px); font-size: 14px; white-space: nowrap; }
+.dp-nota { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); margin: 14px 0 0; }
+.dp-nota span { display: inline-flex; align-items: center; gap: 7px; }
+.dp-nota .dp-n-faixa::before { content: ""; width: 22px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--corrige) 28%, transparent); }
+.dp-nota .dp-n-marca::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--corrige); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .js .dp-barra i { transition: transform 1000ms var(--ease-expo); transition-delay: calc(var(--i) * 80ms + 150ms); }
+  .js [data-revelar]:not([data-in]) .dp-barra i { transform: scaleX(0); }
+  .js .dp-faixa { transition: transform 900ms var(--ease-expo), opacity 400ms ease; transition-delay: calc(var(--i) * 80ms + 450ms); transform-origin: 50% 50%; }
+  .js [data-revelar]:not([data-in]) .dp-faixa { transform: scaleX(0); opacity: 0; }
+  .js .dp-marca, .js .dp-barra b, .js .dp-ponto b { transition: opacity 400ms ease; transition-delay: calc(var(--i) * 80ms + 650ms); }
+  .js [data-revelar]:not([data-in]) :is(.dp-marca, .dp-barra b, .dp-ponto b) { opacity: 0; }
+}

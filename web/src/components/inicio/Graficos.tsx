@@ -392,3 +392,39 @@ export function TendenciaEstreantes({ casas, descricao }: { casas: { rotulo: str
 const pct0 = (v: number) => `${Math.round(v * 100)}%`;
 const pct1 = (v: number) => `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 const n1 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+// ---------- P1: o mesmo grupo em dois painéis (por vaga e por eleitor) ----------
+
+/**
+ * Uma linha por grupo (porte da cidade ou estado) e dois painéis na mesma ordem: à esquerda a barra do gasto por vaga,
+ * à direita o ponto do gasto por eleitor, com a faixa em que fica a maioria das cidades (quando houver). O contraste
+ * entre os dois lados é a leitura: o que sobe muito num pode descer no outro.
+ */
+export function DoisPaineis({ linhas, titulos, descricao }: {
+  linhas: { chave: string; rotulo: string; sub?: string; a: number; aTexto: string; b: number; bTexto: string; faixa?: [number, number] }[];
+  titulos: [string, string]; descricao: string;
+}) {
+  const maxA = Math.max(...linhas.map((l) => l.a), 1e-9);
+  const maxB = Math.max(...linhas.map((l) => l.faixa?.[1] ?? l.b), 1e-9) * 1.04;
+  return (
+    <div className="dois-paineis" role="img" aria-label={descricao}>
+      <div className="dp-linha dp-cabeca" aria-hidden="true"><span /><b>{titulos[0]}</b><b>{titulos[1]}</b></div>
+      <ol>
+        {linhas.map((l, k) => {
+          const pa = l.a / maxA;
+          return (
+            <li key={l.chave} className="dp-linha" style={css({ "--i": k })}>
+              <span className="dp-rotulo">{l.rotulo}{l.sub && <small>{l.sub}</small>}</span>
+              <span className={`dp-barra${pa > 0.7 ? " dentro" : ""}`} style={css({ "--p": pa })}><i /><b>{l.aTexto}</b></span>
+              <span className="dp-ponto" style={css({ "--x": l.b / maxB, "--de": (l.faixa?.[0] ?? l.b) / maxB, "--ate": (l.faixa?.[1] ?? l.b) / maxB })}>
+                {l.faixa && <i className="dp-faixa" />}
+                <i className="dp-marca" />
+                <b>{l.bTexto}</b>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
