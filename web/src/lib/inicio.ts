@@ -1,7 +1,7 @@
 // A página inicial (/): as perguntas do dossiê respondidas em uma rolagem. Toda conta mora aqui: a página lê as tabelas
 // das análises (e o mapa.json), chama estas funções e só desenha. Nenhum número é escrito à mão: tudo sai das linhas.
 import { mediana, porteDe, PORTES, type LinhaResumo } from "./territorio";
-import { censoDoAno, classe, correlacao, indicadoresPorMunicipio, quantis, somarParticipacao, taxaDe, type LinhaIndicador, type LinhaMunicipio, type LinhaParticipacao } from "./abstencao";
+import { censoDoAno, classe, correlacao, indicadoresPorMunicipio, nomeProprio, quantis, somarParticipacao, taxaDe, type LinhaIndicador, type LinhaMunicipio, type LinhaParticipacao } from "./abstencao";
 import type { LinhaLegenda } from "./legenda";
 import type { LinhaCadeira, Casa, Renovacao } from "./legislativo";
 import { perfilEleitos, perfilPopulacao, partes, type LinhaEleitosInstrucao, type LinhaPopulacaoInstrucao } from "./instrucao";
@@ -103,6 +103,98 @@ export function indicadorXAbstencao(participacao: LinhaParticipacao[], indicador
   const r = correlacao(pares);
   return r === null ? null : { r, n: pares.length, ano, censo };
 }
+
+// ---------- P3: quem deixou de votar, pelo porte da cidade (análise q3_abstencao_porte) ----------
+
+export interface LinhaPorte { ano: number; porte: number; municipios: number; abstencao: number }
+export interface LinhaEleitoresAdultos { ano: number; municipios: number; mais_eleitores: number; abstencao_perderam: number | null; abstencao_cresceram: number | null }
+export interface LinhaExemploEleitores { ano: number; cod_ibge: string; nome: string; uf: string; aptos: number; adultos: number; razao: number }
+
+/** Os portes da análise (pelo eleitorado de 2022). Só as pontas têm destaque: é nelas que o "X" aparece. */
+export const PORTES_P3: Record<number, { rotulo: string; destaque: boolean }> = {
+  1: { rotulo: "até 10 mil eleitores", destaque: true },
+  2: { rotulo: "10 a 50 mil", destaque: false },
+  3: { rotulo: "50 a 200 mil", destaque: false },
+  4: { rotulo: "200 mil ou mais", destaque: true },
+};
+
+export interface PontoPorte { ano: number; valor: number; municipal: boolean }
+export interface SeriePorte { porte: number; rotulo: string; municipios: number; destaque: boolean; pontos: PontoPorte[] }
+
+/** Uma série por porte, do menor ao maior, com os anos em ordem; o número de municípios é o do ano do porte (2022). */
+export function seriesPorPorte(linhas: LinhaPorte[]): SeriePorte[] {
+  const portes = [...new Set(linhas.map((l) => l.porte))].filter((p) => PORTES_P3[p]).sort((a, b) => a - b);
+  return portes.map((porte) => {
+    const ls = linhas.filter((l) => l.porte === porte).sort((a, b) => a.ano - b.ano);
+    const municipios = ls.find((l) => l.ano === 2022)?.municipios ?? Math.max(...ls.map((l) => l.municipios));
+    return { porte, ...PORTES_P3[porte], municipios, pontos: ls.map((l) => ({ ano: l.ano, valor: l.abstencao, municipal: l.ano % 4 === 0 })) };
+  });
+}
+
+/**
+ * A cidade pequena (o menor porte) e a grande (o maior) na última eleição municipal e na última geral, e se o "X" se
+ * repete: em todo ano municipal a pequena falta menos que a grande, e em todo ano geral, mais. null sem as duas pontas.
+ */
+export function contrastePorte(series: SeriePorte[]): {
+  desde: number; repete: boolean;
+  pequena: { municipal: PontoPorte; geral: PontoPorte }; grande: { municipal: PontoPorte; geral: PontoPorte };
+} | null {
+  if (series.length < 2) return null;
+  const peq = series[0], gde = series[series.length - 1];
+  const ultimo = (s: SeriePorte, municipal: boolean) => s.pontos.filter((p) => p.municipal === municipal).at(-1);
+  const pm = ultimo(peq, true), pg = ultimo(peq, false), gm = ultimo(gde, true), gg = ultimo(gde, false);
+  if (!pm || !pg || !gm || !gg) return null;
+  const repete = peq.pontos.every((p) => {
+    const g = gde.pontos.find((q) => q.ano === p.ano);
+    return !g || (p.municipal ? p.valor < g.valor : p.valor > g.valor);
+  });
+  return { desde: Math.min(...peq.pontos.map((p) => p.ano)), repete, pequena: { municipal: pm, geral: pg }, grande: { municipal: gm, geral: gg } };
+}
+
+/**
+ * O eixo vertical da abstenção (0 a 1): de 2 em 2 pontos, com 1 ponto de folga acima e abaixo dos valores. Não começa
+ * no zero (todas as taxas ficam entre 15% e 25%), mas também não fecha nos valores: as pontas de 14% a 26% deixam a
+ * diferença de cerca de 8 pontos num eixo de 12, sem exagerá-la nem deixar faixa vazia.
+ */
+export function eixoAbstencao(valores: number[]): { de: number; ate: number; marcas: number[] } | null {
+  if (!valores.length) return null;
+  const de = Math.max(0, Math.floor((Math.min(...valores) - 0.01) * 50 + 1e-9) / 50);
+  const ate = Math.min(1, Math.ceil((Math.max(...valores) + 0.01) * 50 - 1e-9) / 50);
+  const marcas = Array.from({ length: Math.round((ate - de) * 50) + 1 }, (_, i) => Math.round((de + i * 0.02) * 100) / 100);
+  return { de, ate, marcas };
+}
+
+export interface CrescimentoAno { ano: number; perderam: number; cresceram: number }
+
+/**
+ * O cartão do descompasso entre eleitores e moradores: na eleição mais recente, quantas cidades de cada 100 têm mais
+ * eleitores que adultos; a abstenção das cidades que mais perderam e das que mais cresceram, em cada eleição geral e na
+ * última municipal; e o exemplo da análise, com o nome escrito como nome próprio.
+ */
+export function cartaoEleitores(linhas: LinhaEleitoresAdultos[], exemplo: LinhaExemploEleitores | undefined): {
+  ano: number; deCada100: string; gerais: CrescimentoAno[]; municipal: CrescimentoAno | null;
+  exemplo: { nome: string; uf: string; ano: number; aptos: number; adultos: number; razao: number } | null;
+} | null {
+  const validas = linhas.filter((l) => l.municipios > 0).sort((a, b) => a.ano - b.ano);
+  const ultima = validas.at(-1);
+  if (!ultima) return null;
+  const comAmbos = validas.flatMap((l) => (l.abstencao_perderam == null || l.abstencao_cresceram == null ? [] : [{ ano: l.ano, perderam: l.abstencao_perderam, cresceram: l.abstencao_cresceram }]));
+  return {
+    ano: ultima.ano,
+    deCada100: deCada100(ultima.mais_eleitores / ultima.municipios),
+    gerais: comAmbos.filter((c) => c.ano % 4 !== 0),
+    municipal: comAmbos.filter((c) => c.ano % 4 === 0).at(-1) ?? null,
+    exemplo: exemplo ? { nome: nomeProprio(exemplo.nome), uf: exemplo.uf, ano: exemplo.ano, aptos: exemplo.aptos, adultos: exemplo.adultos, razao: exemplo.razao } : null,
+  };
+}
+
+/** "27 contra 21 em 2022, 26 contra 21 em 2026": as eleições gerais do cartão, em "de cada 100". */
+export function paresCrescimento(gerais: CrescimentoAno[]): string {
+  return gerais.map((g) => `${deCada100(g.perderam)} contra ${deCada100(g.cresceram)} em ${g.ano}`).join(", ");
+}
+
+/** A diferença entre os dois grupos quase some: os "de cada 100" arredondados diferem em 1 ou menos. */
+export const quaseIgual = (a: number, b: number) => Math.abs(Math.round(a * 100) - Math.round(b * 100)) <= 1;
 
 /** A abstenção de cada estado no ano (somas antes da divisão), em ordem de sigla. */
 export function abstencaoPorEstado(participacao: LinhaParticipacao[], municipios: LinhaMunicipio[], ano: number): { uf: string; taxa: number }[] {

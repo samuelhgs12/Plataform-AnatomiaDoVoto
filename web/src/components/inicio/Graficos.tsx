@@ -3,7 +3,7 @@
 // posição carregam a mesma informação). As animações de entrada moram em app/inicio.css, atrás de
 // prefers-reduced-motion, e partem do estado já visível.
 import type { CSSProperties, ReactNode } from "react";
-import { caminho, escala } from "@/lib/grafico";
+import { caminho, escala, espalhar } from "@/lib/grafico";
 import { hemiciclo, FAIXAS_VIES, posicaoNaEscala, type Renovacao } from "@/lib/legislativo";
 import { NIVEIS } from "@/lib/instrucao";
 import { ladoProporcional, ROTULO_PROPAGANDA, type PontoCarreira, type TipoPropaganda } from "@/lib/inicio";
@@ -335,30 +335,86 @@ export function ReguaVies({ series, descricao, formato }: { series: { cargo: str
   );
 }
 
-// ---------- P3: a abstenção de cada estado, antes e agora ----------
+// ---------- P3: a abstenção por porte da cidade, eleição a eleição ----------
 
-/** Um haltere por estado: o ponto vazado é o primeiro ano, o cheio o último; a linha entre eles é a mudança. */
-export function HaltereEstados({ antes, depois, anos, descricao }: { antes: { uf: string; taxa: number }[]; depois: { uf: string; taxa: number }[]; anos: [number, number]; descricao: string }) {
-  const todos = [...antes, ...depois].map((e) => e.taxa);
-  const de = Math.floor(Math.min(...todos) * 50) / 50, ate = Math.ceil(Math.max(...todos) * 50) / 50;
-  const pos = (v: number) => ((v - de) / (ate - de || 1)) * 100;
-  const linhas = depois.map((d) => ({ uf: d.uf, a: antes.find((x) => x.uf === d.uf)?.taxa, d: d.taxa })).filter((l) => l.a !== undefined).sort((x, y) => y.d - x.d);
+/**
+ * Uma linha por porte de cidade, de 2018 a 2026, num eixo que não começa no zero mas tem a escala escrita (as marcas de
+ * 2 em 2 pontos). Só as pontas têm destaque: a cidade pequena em laranja e a grande na cor do texto, mais grossas, com
+ * o valor em cada ponto; as do meio são finas, em ardósia, sem pontos. Sob cada ano, o tipo da eleição. No fim de cada
+ * linha, o rótulo na cor dela, com o último valor e o número de cidades (sem legenda à parte), afastado dos vizinhos
+ * por `espalhar` quando os valores ficam perto.
+ */
+export function LinhasPorte({ series, eixo, formato, descricao }: {
+  series: { porte: number; rotulo: string; municipios: number; destaque: boolean; pontos: { ano: number; valor: number; municipal: boolean }[] }[];
+  eixo: { de: number; ate: number; marcas: number[] }; formato: (v: number) => string; descricao: string;
+}) {
+  const L = 1000, A = 400, m = { e: 50, d: 300, c: 24, b: 60 };
+  const anos = [...new Set(series.flatMap((s) => s.pontos.map((p) => p.ano)))].sort((a, b) => a - b);
+  const x = escala(anos[0], anos[anos.length - 1], m.e + 40, L - m.d);
+  const y = escala(eixo.de, eixo.ate, A - m.b, m.c);
+  const destaques = series.filter((s) => s.destaque);
+  // o valor fica acima do ponto quando é o maior entre as linhas destacadas naquele ano, e abaixo quando é o menor
+  const acima = (s: (typeof series)[number], ano: number, v: number) =>
+    destaques.every((o) => o === s || (o.pontos.find((p) => p.ano === ano)?.valor ?? -1) <= v);
+  const fins = series.map((s) => s.pontos[s.pontos.length - 1]);
+  const yRotulo = espalhar(fins.map((p) => y(p.valor)), 22, m.c + 6, A - m.b - 6);
+  const ordem = [...series].sort((a, b) => Number(a.destaque) - Number(b.destaque));   // as destacadas por cima
   return (
-    <div className="haltere" role="img" aria-label={descricao}>
-      <p className="haltere-chaves" aria-hidden="true"><span className="h-antes">{anos[0]}</span><span className="h-depois">{anos[1]}</span></p>
-      <ol>
-        {linhas.map((l, k) => (
-          <li key={l.uf} style={css({ "--a": pos(l.a!), "--d": pos(l.d), "--i": k })}>
-            <b>{l.uf}</b>
-            <span className="haltere-trilho">
-              <i className="haltere-barra" />
-              <i className="haltere-antes" />
-              <i className="haltere-depois"><small>{pct1(l.d)}</small></i>
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="haltere-escala" aria-hidden="true"><span>{pct0(de)}</span><span>{pct0(ate)}</span></p>
+    <svg className="linhas-porte" viewBox={`0 0 ${L} ${A}`} role="img" aria-label={descricao}>
+      {eixo.marcas.map((v) => (
+        <g key={v} className="lp-marca">
+          <line x1={m.e} x2={L - m.d + 10} y1={y(v)} y2={y(v)} />
+          <text x={m.e - 10} y={y(v) + 4.5} textAnchor="end">{`${Math.round(v * 100)}%`}</text>
+        </g>
+      ))}
+      {anos.map((a) => (
+        <g key={a} className="lp-ano">
+          <text x={x(a)} y={A - m.b + 24} textAnchor="middle">{a}</text>
+          <text className="lp-tipo" x={x(a)} y={A - m.b + 42} textAnchor="middle">{a % 4 === 0 ? "municipal" : "geral"}</text>
+        </g>
+      ))}
+      {ordem.map((s, k) => {
+        const pts = s.pontos.map((p) => ({ x: x(p.ano), y: y(p.valor) }));
+        const fim = { ...pts[pts.length - 1], valor: s.pontos[s.pontos.length - 1].valor }, iRot = series.indexOf(s), yr = yRotulo[iRot];
+        return (
+          <g key={s.porte} className={`lp-serie lp-p${s.porte}${s.destaque ? " destaque" : ""}`}>
+            <path className="desenha lp-traco" d={caminho(pts)} pathLength={1} style={css({ "--atraso": `${k * 200}ms` })} />
+            {s.destaque && s.pontos.map((p, i) => {
+              const sobe = acima(s, p.ano, p.valor), ultimo = i === s.pontos.length - 1;
+              return (
+                <g key={p.ano} className="lp-ponto surge" style={css({ "--i": i })}>
+                  <circle cx={x(p.ano)} cy={y(p.valor)} r={6} />
+                  {!ultimo && <text x={x(p.ano)} y={sobe ? y(p.valor) - 13 : y(p.valor) + 23} textAnchor="middle">{formato(p.valor)}</text>}
+                </g>
+              );
+            })}
+            {Math.abs(yr - fim.y) > 3 && <line className="lp-guia" x1={fim.x + 10} y1={fim.y} x2={fim.x + 26} y2={yr} />}
+            <text className="lp-rotulo surge" x={fim.x + 32} y={yr + 5}>
+              <tspan className="lp-nome">{s.rotulo}</tspan>
+              <tspan className="lp-valor" dx={8}>{formato(fim.valor)}</tspan>
+              <tspan className="lp-n" dx={8}>{`${s.municipios.toLocaleString("pt-BR")} cidades`}</tspan>
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/**
+ * O exemplo do cartão da P3: duas barras do mesmo eixo, eleitores e adultos, com o número escrito sobre cada uma.
+ * A primeira em marinho, a segunda em ardósia; o texto diz qual é qual, não a cor.
+ */
+export function BarrasExemplo({ itens, descricao }: { itens: { chave: string; valor: number; texto: ReactNode }[]; descricao: string }) {
+  const max = Math.max(...itens.map((i) => i.valor), 1);
+  return (
+    <div className="barras-exemplo" role="img" aria-label={descricao}>
+      {itens.map((it, k) => (
+        <div key={it.chave} className={`be-linha be-${it.chave}`} style={css({ "--p": it.valor / max, "--i": k })} aria-hidden="true">
+          <p>{it.texto}</p>
+          <span className="be-barra" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -409,8 +465,6 @@ export function TendenciaEstreantes({ casas, descricao }: { casas: { rotulo: str
   );
 }
 
-const pct0 = (v: number) => `${Math.round(v * 100)}%`;
-const pct1 = (v: number) => `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 const n1 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 // ---------- P1: o mesmo grupo em dois painéis (por vaga e por eleitor) ----------

@@ -4,7 +4,7 @@
 // PERGUNTAS.
 import { MINIMO_CADA_100, type Tela } from "./dinheiro";
 
-export type IdMetodologia = "mapa" | "dinheiro" | "p1" | "p2" | "p4" | "p5" | "p6" | "p7" | "p8" | "p9" | "p10" | "candidato" | "legislativo";
+export type IdMetodologia = "mapa" | "dinheiro" | "p1" | "p2" | "p3" | "p4" | "p5" | "p6" | "p7" | "p8" | "p9" | "p10" | "candidato" | "legislativo";
 
 export interface Metodologia {
   id: IdMetodologia;
@@ -34,6 +34,8 @@ export interface Metodologia {
   manchete?: Record<string, string>;
   /** Página inicial: no máximo uma frase sob o gráfico (o que a medida é, ou o principal "isso não prova"). */
   contexto?: string;
+  /** Página inicial: os textos de um cartão abaixo do gráfico, por chave, com {nome} e **…** como na manchete. */
+  cartao?: Record<string, string>;
 }
 
 export const REPOSITORIO = "https://github.com/samuelhgs12/Plataform-AnatomiaDoVoto";
@@ -88,8 +90,6 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "A outra metade da pergunta, a votação por partido, ainda não tem página.",
     ],
     sql: ["pipeline/sql/mapa.sql"],
-    manchete: { padrao: "A abstenção nos seis estados subiu de {antes} em {anoAntes} para **{depois} em {ano}**." },
-    contexto: "Abstenção é a parte dos eleitores aptos que não foi à urna no 1º turno.",
   },
 
   dinheiro: {
@@ -216,6 +216,56 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
     sql: ["api/app/analises/q8.sql"],
     manchete: { padrao: "Entre os candidatos a deputado federal em {ano}, o quarto que mais recebeu dinheiro público se elegeu **{topo} vezes em cada 100**; os outros grupos, no máximo {fora}." },
     contexto: "Andar junto não prova que o dinheiro faz ganhar: os partidos mandam mais dinheiro para quem já tem mais chance.",
+  },
+
+  p3: {
+    id: "p3",
+    resposta: "A abstenção pelo porte da cidade, de 2018 a 2026: nas cidades pequenas, falta-se menos na eleição para prefeito e mais na geral; nas grandes, o contrário. E o descompasso entre o número de eleitores e o de moradores adultos de cada cidade.",
+    formula: { resultado: "abstenção", parcelas: ["eleitores que faltaram", "eleitores aptos"], operador: "÷" },
+    ondeVer: [
+      { rotulo: "Ver a resposta na página inicial", href: "/#p3" },
+      { rotulo: "Ver cada município no mapa", href: "/mapa?ano=2026" },
+    ],
+    anos: "2018–2026",
+    cargos: "Governador (anos gerais) e prefeito (anos municipais)",
+    turno: "1º turno",
+    dados: [
+      "participacao_eleitoral, eleicao e municipio (banco bdr_final)",
+      "populacao_idade: moradores de 18 anos ou mais no Censo 2022 (IBGE)",
+      "indicador_municipal: taxa de crescimento geométrico anual da população de 2010 a 2022, em % (IBGE)",
+    ],
+    recorte: [
+      "Eleição ordinária, 1º turno: governador nos anos gerais e prefeito nos municipais. A tabela de participação tem uma linha por cargo e município; o filtro de cargo deixa uma só, para a mesma urna não contar duas vezes.",
+      "Porte fixo pelo eleitorado apto de 2022 (até 10 mil, 10 a 50 mil, 50 a 200 mil e mais de 200 mil eleitores): a mesma cidade fica no mesmo grupo em todas as eleições.",
+    ],
+    calculo: [
+      "Abstenção de uma cidade = eleitores que faltaram ÷ eleitores aptos, no 1º turno.",
+      "Abstenção de um porte = média simples das cidades dele: cada cidade pesa igual, não cada eleitor.",
+      "Eleitores por adulto = eleitorado apto de cada eleição ÷ moradores de 18 anos ou mais no Censo 2022. Acima de 1, a cidade tem mais eleitores do que adultos morando nela.",
+      "Crescimento: as cidades são divididas em cinco grupos do mesmo tamanho (quintos) pela taxa de crescimento anual da população de 2010 a 2022; o cartão compara a abstenção média do quinto que mais perdeu moradores com a do que mais cresceu.",
+      "Exemplo do cartão: a cidade com mais eleitores por adulto na eleição mais recente, entre as que têm pelo menos 5 mil eleitores. O critério está no SQL; o nome não é escolhido à mão.",
+    ],
+    limites: [
+      "Correlação não é causa: o porte anda junto com renda, região e outras características, e não as controla.",
+      "A população vem só do Censo 2022; nas eleições de 2024 e 2026 as cidades podem ter mudado.",
+      "Jovens de 16 e 17 anos também votam e não estão entre os adultos. A razão mostra o descompasso entre eleitores e moradores, não o motivo dele.",
+      "Média simples: uma cidade de 3 mil eleitores pesa o mesmo que uma de 300 mil. A abstenção dos seis estados juntos, na abertura da página inicial, soma os eleitores.",
+      "Renda, escolaridade e os outros indicadores do Censo ficam no mapa, município a município.",
+    ],
+    sql: ["api/app/analises/q3_abstencao_porte.sql"],
+    manchete: {
+      padrao: "Na cidade pequena, faltam **{pm} de cada 100 eleitores** na eleição para prefeito e **{pg}** na de presidente. Na cidade grande, é o contrário, e isso se repete desde {desde}.",
+      "sem-padrao": "Em {anoM}, faltaram **{pm} de cada 100 eleitores** nas cidades pequenas e {gm} nas grandes; na eleição geral de {anoG}, {pg} e {gg}.",
+    },
+    contexto: "Uma explicação provável: na eleição para prefeito o candidato é vizinho, e na cidade grande a eleição que mobiliza é a nacional (média simples das cidades de cada porte, nos seis estados).",
+    cartao: {
+      titulo: "Em **{n} de cada 100** cidades há mais eleitores do que adultos morando lá ({ano}).",
+      crescimento: "Nas eleições gerais, faltam mais nas cidades que perderam moradores de 2010 a 2022: {pares}, de cada 100 eleitores.",
+      "municipal-some": "Na municipal de {ano}, quase empata: {perderam} contra {cresceram}, sinal de que quem mora fora volta para votar em prefeito.",
+      "municipal-cai": "Na municipal de {ano}, a diferença cai: {perderam} contra {cresceram}.",
+      exemplo: "Em {nome} ({uf}), são **{vezes} eleitores para cada adulto** que mora lá.",
+      ressalva: "Compara o eleitorado de cada ano com a população do Censo 2022; jovens de 16 e 17 anos também votam. O número mostra o descompasso, não diz o motivo.",
+    },
   },
 
   p4: {
@@ -500,7 +550,7 @@ export const CALCULO_P8_MAPA: string[] = [
 export const PERGUNTAS: { n: number; texto: string; id?: IdMetodologia }[] = [
   { n: 1, texto: "Qual é o custo por cadeira conquistada?", id: "p1" },
   { n: 2, texto: "Existe relação entre o patrimônio do candidato e a taxa de sucesso eleitoral?", id: "p2" },
-  { n: 3, texto: "Como as características socioeconômicas dos municípios se relacionam com votação partidária e abstenção?", id: "mapa" },
+  { n: 3, texto: "Como as características socioeconômicas dos municípios se relacionam com votação partidária e abstenção?", id: "p3" },
   { n: 4, texto: "Grau de instrução dos candidatos versus o da população?", id: "p4" },
   { n: 5, texto: "Qual é a quantidade e a proporção de votos de legenda recebidos por cada partido?", id: "p5" },
   { n: 6, texto: "Qual a relação entre a idade da população do município com o viés político?", id: "p6" },
@@ -512,6 +562,7 @@ export const PERGUNTAS: { n: number; texto: string; id?: IdMetodologia }[] = [
 
 /** Fora das dez perguntas, mas com metodologia própria na /sobre. */
 export const TAMBEM: { texto: string; id: IdMetodologia; icone: "mapa" | "plenario" }[] = [
+  { texto: "Onde se falta mais, município a município, e como a abstenção anda com renda e escolaridade?", id: "mapa", icone: "mapa" },
   { texto: "Onde um candidato teve votos, município a município?", id: "candidato", icone: "mapa" },
   { texto: "Quem ocupa as cadeiras do Legislativo, com que viés e a que custo?", id: "legislativo", icone: "plenario" },
 ];

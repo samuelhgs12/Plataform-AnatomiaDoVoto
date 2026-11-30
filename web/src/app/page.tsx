@@ -6,7 +6,7 @@ import { BotaoBusca } from "@/components/inicio/BotaoBusca";
 import { IndiceTeclas } from "@/components/inicio/IndiceTeclas";
 import { Abas } from "@/components/inicio/Abas";
 import {
-  BarrasPares, ColunasTaxa, type ColunaEscada, CurvaCarreira, DoisPaineis, Escada, GradeTipos, LegendaFormas, LinhaTempo,
+  BarrasPares, ColunasTaxa, type ColunaEscada, CurvaCarreira, DoisPaineis, Escada, GradeTipos, BarrasExemplo, LinhasPorte, LegendaFormas, LinhaTempo,
   ReguaVies, TendenciaEstreantes,
 } from "@/components/inicio/Graficos";
 import { lerAnalise } from "@/lib/api";
@@ -24,12 +24,12 @@ import type { LinhaEleitorado, LinhaVies } from "@/lib/vies";
 import { brl, brlCentavos, inteiro, pct, reais } from "@/lib/format";
 import type { LinhaResumo } from "@/lib/territorio";
 import {
-  curvaCarreira, deCada100, degrauDe, escadaPatrimonio, faltando, fmtScore, idadeDoEleitorado, instrucaoComparada, legendaPorAno,
+  cartaoEleitores, contrastePorte, curvaCarreira, deCada100, eixoAbstencao, paresCrescimento, quaseIgual, seriesPorPorte, degrauDe, escadaPatrimonio, faltando, fmtScore, idadeDoEleitorado, instrucaoComparada, legendaPorAno,
   maiorForaDoTopo, ORDEM_SECOES, pontoEm, preencher, propagandaDe100, propagandaEmOrdem, PROPAGANDA_NA_FRASE, quintosDoAno, contrastePortes, custoPorEstado, custoPorPorte,
   estreantesPorAno, resumoAbstencao, sempreCaindo, serieAbstencaoSeis, sucessoPorFaixa, TECLAS, ultimoAnoCompleto, viesProporcionais,
   vitoriasPorPosicao,
   type CustoPorte, type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaPermanencia, type LinhaPosicao,
-  type LinhaPropaganda, type LinhaSucessoQ8, type Trecho,
+  type LinhaEleitoresAdultos, type LinhaExemploEleitores, type LinhaPorte, type LinhaPropaganda, type LinhaSucessoQ8, type Trecho,
 } from "@/lib/inicio";
 import "./inicio.css";
 
@@ -42,7 +42,7 @@ const ROTULO_SECAO: Record<IdSecao, string> = {
 const TECLA: Record<IdSecao, string> = { ...Object.fromEntries(TECLAS.map((t) => [t.id, t.tecla])) as Record<Exclude<IdSecao, "plenario">, string>, plenario: "L" };
 /** A metodologia de cada seção: de lá vêm a manchete, a frase de contexto e o "Como calculamos" da /sobre. */
 const METODO: Record<IdSecao, IdMetodologia> = {
-  p1: "p1", p2: "p2", p3: "mapa", p4: "p4", p5: "p5", p6: "p6", p7: "p7", p8: "p8", p9: "p9", p10: "p10", plenario: "legislativo",
+  p1: "p1", p2: "p2", p3: "p3", p4: "p4", p5: "p5", p6: "p6", p7: "p7", p8: "p8", p9: "p9", p10: "p10", plenario: "legislativo",
 };
 
 const css = (o: Record<string, string | number>) => o as CSSProperties;
@@ -56,6 +56,11 @@ const nomes = (ufs: string[]) => lista(ufs.map((u) => NOME_UF[u] ?? u));
 const manchete = (id: IdSecao, chave: string, valores: Record<string, string | number | null | undefined>) =>
   preencher(METODOLOGIA[METODO[id]].manchete?.[chave] ?? "", valores);
 
+/** Um texto preenchido de metodologia.ts, com o **destaque** em negrito. */
+function Trechos({ t }: { t: Trecho[] | null }) {
+  return <>{t?.map((x, i) => (x.destaque ? <strong key={i}>{x.texto}</strong> : <span key={i}>{x.texto}</span>))}</>;
+}
+
 /** Um recorte de uma seção: a manchete, o gráfico e o link para a análise no mesmo recorte. */
 interface Recorte {
   rotulo: string;
@@ -64,6 +69,8 @@ interface Recorte {
   acao: { rotulo: string; href: string };
   /** só quando a seção ficaria enganosa sem a ressalva (um estado sem dado no ano, por exemplo) */
   ressalva?: string;
+  /** um bloco depois do link, que não é o gráfico (o cartão de caso curioso da P3) */
+  extra?: ReactNode;
 }
 
 /**
@@ -96,6 +103,7 @@ function Secao({ id, titulo, fonte, variante = "secao--esq", recortes, controle,
         )}
         <Link className="secao-acao" href={r.acao.href}>{r.acao.rotulo}<Icone nome="seta" /></Link>
       </div>
+      {r.extra && <div className="vt-extra" data-revelar="">{r.extra}</div>}
     </>
   );
   return (
@@ -120,7 +128,7 @@ function Secao({ id, titulo, fonte, variante = "secao--esq", recortes, controle,
 }
 
 export default async function Inicio() {
-  const [dados, q1, q2, q8, q9, q5, leg, q10, q4, eleitorado, vies, mun] = await Promise.all([
+  const [dados, q1, q2, q8, q9, q5, leg, q10, q4, eleitorado, vies, mun, q3] = await Promise.all([
     lerEstatico("mapa"),
     lerAnalise("q1", ["custo"]),
     lerAnalise("q2", ["pat_decis", "pat_posicoes"]),
@@ -133,6 +141,7 @@ export default async function Inicio() {
     lerAnalise("vies", ["eleitorado"]),   // uma tabela por pedido: cada resposta fica abaixo de 2 MB (cache do Next)
     lerAnalise("vies", ["vies"]),
     lerAnalise("municipios", ["resumo"]),   // P1: o custo de prefeito e vereador por porte da cidade
+    lerAnalise("q3_abstencao_porte", ["porte", "eleitores", "exemplo"]),
   ]);
 
   // ---------- abertura e P3: abstenção (mapa.json) ----------
@@ -141,6 +150,59 @@ export default async function Inicio() {
   const serieAbst = serieAbstencaoSeis(participacao);
   const abst = resumoAbstencao(serieAbst);
   const relevo = abst ? quintosDoAno(participacao, municipios, abst.ultimo.ano) : [];
+
+  // ---------- P3: a abstenção pelo porte da cidade, 2018 a 2026, sem controle, e o cartão do descompasso ----------
+  const seriesP3 = seriesPorPorte(comoObjetos<LinhaPorte>(q3?.porte));
+  const contrasteP3 = contrastePorte(seriesP3);
+  const eixoP3 = eixoAbstencao(seriesP3.flatMap((s) => s.pontos.map((p) => p.valor)));
+  const anosP3 = seriesP3.flatMap((s) => s.pontos.map((p) => p.ano));
+  const ultimoP3 = anosP3.length ? Math.max(...anosP3) : null;
+  const cartaoP3 = cartaoEleitores(comoObjetos<LinhaEleitoresAdultos>(q3?.eleitores), comoObjetos<LinhaExemploEleitores>(q3?.exemplo)[0]);
+  const textoCartao = (chave: string, valores: Record<string, string | number | null | undefined>) =>
+    preencher(METODOLOGIA.p3.cartao?.[chave] ?? "", valores);
+  const recP3: Recorte | null = contrasteP3 && eixoP3 ? {
+    rotulo: "Porte",
+    manchete: manchete("p3", contrasteP3.repete ? "padrao" : "sem-padrao", {
+      pm: deCada100(contrasteP3.pequena.municipal.valor), pg: deCada100(contrasteP3.pequena.geral.valor),
+      gm: deCada100(contrasteP3.grande.municipal.valor), gg: deCada100(contrasteP3.grande.geral.valor),
+      anoM: contrasteP3.pequena.municipal.ano, anoG: contrasteP3.pequena.geral.ano, desde: contrasteP3.desde,
+    }),
+    grafico: (
+      <figure className="grafico">
+        <LinhasPorte
+            series={seriesP3} eixo={eixoP3} formato={pct1}
+            descricao={`Abstenção no 1º turno por porte da cidade (eleitores aptos em 2022), média simples das cidades de cada porte, nos seis estados. ${seriesP3.map((s) => `${s.rotulo}, ${s.municipios} cidades: ${s.pontos.map((p) => `${p.ano} (${p.municipal ? "municipal" : "geral"}) ${pct1(p.valor)}`).join(", ")}`).join(". ")}.`}
+        />
+      </figure>
+    ),
+    extra: cartaoP3 && (
+          <aside className="caso" aria-labelledby="h-caso-p3">
+            <h3 id="h-caso-p3"><Trechos t={textoCartao("titulo", { n: cartaoP3.deCada100, ano: cartaoP3.ano })} /></h3>
+            {cartaoP3.gerais.length > 0 && (
+              <p>
+                <Trechos t={textoCartao("crescimento", { pares: paresCrescimento(cartaoP3.gerais) })} />
+                {cartaoP3.municipal && <>{" "}<Trechos t={textoCartao(quaseIgual(cartaoP3.municipal.perderam, cartaoP3.municipal.cresceram) ? "municipal-some" : "municipal-cai", {
+                  ano: cartaoP3.municipal.ano, perderam: deCada100(cartaoP3.municipal.perderam), cresceram: deCada100(cartaoP3.municipal.cresceram),
+                })} /></>}
+              </p>
+            )}
+            {cartaoP3.exemplo && (
+              <>
+                <p><Trechos t={textoCartao("exemplo", { ...cartaoP3.exemplo, vezes: cartaoP3.exemplo.razao.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) })} /></p>
+                <BarrasExemplo
+                  itens={[
+                    { chave: "eleitores", valor: cartaoP3.exemplo.aptos, texto: <><b>{inteiro(cartaoP3.exemplo.aptos)}</b> eleitores em {cartaoP3.exemplo.ano}</> },
+                    { chave: "adultos", valor: cartaoP3.exemplo.adultos, texto: <><b>{inteiro(cartaoP3.exemplo.adultos)}</b> adultos (18 anos ou mais) no Censo 2022</> },
+                  ]}
+                  descricao={`${cartaoP3.exemplo.nome} (${cartaoP3.exemplo.uf}): ${inteiro(cartaoP3.exemplo.aptos)} eleitores em ${cartaoP3.exemplo.ano} e ${inteiro(cartaoP3.exemplo.adultos)} adultos no Censo 2022.`}
+                />
+              </>
+            )}
+            <p className="caso-ressalva">{METODOLOGIA.p3.cartao?.ressalva}</p>
+          </aside>
+    ),
+    acao: { rotulo: "Ver cada município no mapa", href: ultimoP3 ? `/mapa?ano=${ultimoP3}` : "/mapa" },
+  } : null;
 
   // ---------- P1: custo da cadeira (um controle: o cargo; cada um no último ano com os seis estados) ----------
   const custo = comoObjetos<LinhaCusto>(q1?.custo);
@@ -323,22 +385,8 @@ export default async function Inicio() {
   const secoes: Record<IdSecao, ReactNode> = {
     p3: (
       <Secao
-        id="p3" fonte="TSE · 1º turno" titulo="Quem deixou de votar?" acao={{ rotulo: "Ver a abstenção no mapa", href: "/mapa" }}
-        recortes={[abst && {
-          rotulo: "Abstenção",
-          manchete: manchete("p3", "padrao", { antes: pct1(abst.primeiro.taxa), anoAntes: abst.primeiro.ano, depois: pct1(abst.ultimo.taxa), ano: abst.ultimo.ano }),
-          grafico: (
-            <figure className="grafico">
-              <LinhaTempo
-                series={[{ chave: "abst", rotulo: "Abstenção", pontos: serieAbst.map((a) => ({ ano: a.ano, valor: a.taxa, municipal: a.municipal })) }]}
-                formato={pct1} piso={0} teto={Math.ceil((abst.maior.taxa * 1.25) * 20) / 20}
-                descricao={`Abstenção nos seis estados por eleição: ${serieAbst.map((a) => `${a.ano}, ${pct1(a.taxa)}`).join("; ")}.`}
-              />
-              <figcaption><LegendaFormas /></figcaption>
-            </figure>
-          ),
-          acao: { rotulo: "Ver a abstenção no mapa, município a município", href: "/mapa" },
-        }]}
+        id="p3" fonte={anosP3.length ? `TSE · 1º turno · ${Math.min(...anosP3)}–${ultimoP3}` : "TSE · 1º turno"} titulo="Quem deixou de votar?" variante="secao--larga secao--par"
+        acao={{ rotulo: "Ver a abstenção no mapa", href: "/mapa" }} recortes={[recP3]}
       />
     ),
     p1: (

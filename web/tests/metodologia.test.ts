@@ -40,7 +40,7 @@ describe("METODOLOGIA", () => {
 
   it("toda análise de api/app/analises usada pelas páginas aparece em alguma metodologia", () => {
     const citadas = new Set(todas.flatMap((m) => m.sql));
-    for (const q of ["q1", "q2", "q4", "q5", "q8", "q9", "q10", "municipios"]) expect(citadas).toContain(`api/app/analises/${q}.sql`);
+    for (const q of ["q1", "q2", "q3_abstencao_porte", "q4", "q5", "q8", "q9", "q10", "municipios"]) expect(citadas).toContain(`api/app/analises/${q}.sql`);
   });
 
   it("o primeiro link de cada pergunta respondida leva à resposta", () => {
@@ -114,7 +114,7 @@ describe("calculoMapaDinheiro", () => {
 describe("manchete e contexto da página inicial", () => {
   const comManchete = todas.filter((m) => m.manchete);
   it("cada seção da página inicial tem manchete e no máximo uma frase de contexto", () => {
-    for (const id of ["mapa", "p1", "p2", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "legislativo"] as const) {
+    for (const id of ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "legislativo"] as const) {
       expect(METODOLOGIA[id].manchete, id).toBeTruthy();
       const c = METODOLOGIA[id].contexto ?? "";
       expect(c.split(/[.!?](\s|$)/).filter((x) => x.trim().length > 1).length, id).toBeLessThanOrEqual(1);

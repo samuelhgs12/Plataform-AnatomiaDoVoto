@@ -330,6 +330,15 @@ CREATE TABLE populacao_instrucao (
     PRIMARY KEY (id_municipio, ano_referencia, nivel, grupo_idade, sexo)
 );
 
+CREATE TABLE indicador_municipal (
+    id_municipio    integer   NOT NULL REFERENCES municipio (id_municipio),
+    ano_referencia  smallint  NOT NULL,
+    indicador       varchar   NOT NULL,
+    valor           double precision,
+    fonte           varchar,
+    PRIMARY KEY (id_municipio, ano_referencia, indicador)
+);
+
 CREATE TABLE populacao_idade (
     id_municipio    integer   NOT NULL REFERENCES municipio (id_municipio),
     ano_referencia  smallint  NOT NULL,

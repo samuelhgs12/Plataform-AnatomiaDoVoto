@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, ultimoAnoCompleto, preencher, propagandaEmOrdem, custosRecentes, deCada100, degrauDe, escadaPatrimonio, vitoriasPorPosicao, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
-  instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, propagandaDe100, indicadorXAbstencao, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
+  instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, propagandaDe100, indicadorXAbstencao, seriesPorPorte, contrastePorte, eixoAbstencao, cartaoEleitores, paresCrescimento, quaseIgual, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
   renovacaoDaCasa, resumoAbstencao, serieAbstencaoSeis, TECLAS, tipicosDoCargo, vezesTopoBase, viesProporcionais,
   type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaPosicao, type LinhaFontes, type LinhaMedianaQ8, type LinhaPermanencia, type LinhaPropaganda,
 } from "../src/lib/inicio";
 import type { LinhaParticipacao, LinhaIndicador } from "../src/lib/abstencao";
+import type { LinhaEleitoresAdultos, LinhaExemploEleitores, LinhaPorte, SeriePorte } from "../src/lib/inicio";
 import type { LinhaLegenda } from "../src/lib/legenda";
 import type { LinhaCadeira } from "../src/lib/legislativo";
 import type { LinhaEleitorado, LinhaVies, LinhaVotados } from "../src/lib/vies";
@@ -70,6 +71,68 @@ describe("indicadorXAbstencao", () => {
     expect(indicadorXAbstencao(part.map((l) => ({ ...l, ano: 2010 })), ind, 2010, "t_analf18m")?.r).toBeCloseTo(-1);
   });
   it("fora dos anos em volta de um Censo, null", () => expect(indicadorXAbstencao(part.map((l) => ({ ...l, ano: 2018 })), ind, 2018, "t_analf18m")).toBeNull());
+});
+
+describe("seriesPorPorte", () => {
+  const lp = (ano: number, porte: number, abstencao: number, municipios = 10): LinhaPorte => ({ ano, porte, municipios, abstencao });
+  it("uma série por porte, do menor ao maior, com os anos em ordem e o tipo de eleição", () => {
+    const s = seriesPorPorte([lp(2022, 4, 0.2, 3), lp(2020, 1, 0.16, 9), lp(2022, 1, 0.23, 10), lp(2018, 1, 0.24, 10), lp(2022, 9, 0.5)]);
+    expect(s.map((x) => [x.porte, x.municipios, x.destaque])).toEqual([[1, 10, true], [4, 3, true]]);
+    expect(s[0].pontos).toEqual([{ ano: 2018, valor: 0.24, municipal: false }, { ano: 2020, valor: 0.16, municipal: true }, { ano: 2022, valor: 0.23, municipal: false }]);
+    expect(s[0].rotulo).toBe("até 10 mil eleitores");
+  });
+});
+
+describe("contrastePorte", () => {
+  const serie = (porte: number, v: [number, number][]): SeriePorte => ({ porte, rotulo: "", municipios: 1, destaque: true, pontos: v.map(([ano, valor]) => ({ ano, valor, municipal: ano % 4 === 0 })) });
+  const peq = serie(1, [[2018, 0.24], [2020, 0.165], [2022, 0.231], [2024, 0.164], [2026, 0.232]]);
+  const gde = serie(4, [[2018, 0.18], [2020, 0.245], [2022, 0.195], [2024, 0.236], [2026, 0.2]]);
+  it("as pontas na última municipal e na última geral; o X se repete em todos os anos", () => {
+    const c = contrastePorte([peq, serie(2, []), gde])!;
+    expect(c.desde).toBe(2018);
+    expect(c.repete).toBe(true);
+    expect([c.pequena.municipal.ano, c.pequena.municipal.valor, c.pequena.geral.ano, c.pequena.geral.valor]).toEqual([2024, 0.164, 2026, 0.232]);
+    expect([c.grande.municipal.valor, c.grande.geral.valor]).toEqual([0.236, 0.2]);
+  });
+  it("um ano fora do padrão desfaz o X", () => {
+    expect(contrastePorte([peq, serie(4, [[2018, 0.3], [2020, 0.245], [2022, 0.195], [2024, 0.236], [2026, 0.2]])])!.repete).toBe(false);
+  });
+  it("sem as duas pontas ou sem os dois tipos de eleição, null", () => {
+    expect(contrastePorte([peq])).toBeNull();
+    expect(contrastePorte([serie(1, [[2018, 0.2]]), serie(4, [[2018, 0.3]])])).toBeNull();
+  });
+});
+
+describe("eixoAbstencao", () => {
+  it("de 2 em 2 pontos, com 1 de folga, sem fechar nos valores", () => {
+    expect(eixoAbstencao([0.164, 0.245, 0.2])).toEqual({ de: 0.14, ate: 0.26, marcas: [0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26] });
+    expect(eixoAbstencao([0.01, 0.99])).toEqual(expect.objectContaining({ de: 0, ate: 1 }));
+  });
+  it("sem valores, null", () => expect(eixoAbstencao([])).toBeNull());
+});
+
+describe("cartaoEleitores e paresCrescimento", () => {
+  const le = (ano: number, mais: number, p: number | null, c: number | null): LinhaEleitoresAdultos => ({ ano, municipios: 200, mais_eleitores: mais, abstencao_perderam: p, abstencao_cresceram: c });
+  const ex: LinhaExemploEleitores = { ano: 2026, cod_ibge: "1600253", nome: "ITAUBAL", uf: "AP", aptos: 8881, adultos: 3351, razao: 2.65 };
+  it("a eleição mais recente, as gerais e a última municipal, e o exemplo com nome próprio", () => {
+    const c = cartaoEleitores([le(2024, 172, 0.192, 0.185), le(2026, 170, 0.26, 0.212), le(2022, 164, 0.268, 0.208), le(2018, 150, null, 0.2)], ex)!;
+    expect([c.ano, c.deCada100]).toEqual([2026, "85"]);
+    expect(c.gerais.map((g) => g.ano)).toEqual([2022, 2026]);
+    expect(c.municipal?.ano).toBe(2024);
+    expect(c.exemplo).toEqual({ nome: "Itaubal", uf: "AP", ano: 2026, aptos: 8881, adultos: 3351, razao: 2.65 });
+    expect(paresCrescimento(c.gerais)).toBe("27 contra 21 em 2022, 26 contra 21 em 2026");
+  });
+  it("sem linhas, null; sem exemplo, o cartão vem sem ele", () => {
+    expect(cartaoEleitores([], ex)).toBeNull();
+    expect(cartaoEleitores([le(2026, 1, null, null)], undefined)).toEqual({ ano: 2026, deCada100: "1", gerais: [], municipal: null, exemplo: null });
+  });
+});
+
+describe("quaseIgual", () => {
+  it("compara os números arredondados de cada 100", () => {
+    expect(quaseIgual(0.192, 0.185)).toBe(true);
+    expect(quaseIgual(0.268, 0.208)).toBe(false);
+  });
 });
 
 describe("abstencaoPorEstado e distanciaEstados", () => {
