@@ -381,6 +381,137 @@ export function legendaPorAno(linhas: LinhaLegenda[]): { ano: number; parte: num
     .map(([ano, s]) => ({ ano, parte: s.leg / s.tot, legenda: s.leg, municipal: ano % 4 === 0 }));
 }
 
+// ---------- P5: quem vota só no partido (análise q5_legenda) ----------
+
+/** O recorte único da seção: manchete, barras e cartão são de deputado federal; a linha do tempo junta o vereador. */
+export const CARGO_P5 = "Deputado federal";
+export type GrupoVies = "esquerda" | "centro" | "direita";
+export const GRUPOS_VIES: GrupoVies[] = ["esquerda", "centro", "direita"];
+
+export interface LinhaSerieLeg { ano: number; cargo: string; votos_legenda: number; votos_nominais: number }
+export interface LinhaPartidoLeg {
+  ano: number; cargo: string; numero: number; partido: string; votos_legenda: number; votos_nominais: number;
+  score: number | null; grupo: GrupoVies | null; ufs_legenda_maior: string | null;
+}
+export interface LinhaGrupoLeg { ano: number; cargo: string; grupo: GrupoVies; votos_legenda: number; votos_nominais: number }
+export interface LinhaExclusaoLeg { ano: number; cargo: string; uf: string; votos_legenda: number }
+
+const proporcaoLeg = (legenda: number, nominais: number) => (legenda + nominais > 0 ? legenda / (legenda + nominais) : 0);
+
+/** A linha do tempo: deputado federal nos anos gerais e vereador nos municipais, a parte dos votos só na legenda. */
+export function serieLegendaP5(linhas: LinhaSerieLeg[]): { deputados: { ano: number; valor: number; municipal: boolean }[]; vereadores: { ano: number; valor: number; municipal: boolean }[] } {
+  const de = (cargo: string, municipal: boolean) => linhas.filter((l) => l.cargo === cargo).sort((a, b) => a.ano - b.ano)
+    .map((l) => ({ ano: l.ano, valor: proporcaoLeg(Number(l.votos_legenda), Number(l.votos_nominais)), municipal }));
+  return { deputados: de(CARGO_P5, false), vereadores: de("Vereador", true) };
+}
+
+/** A parte do voto só na legenda em cada grupo de viés, num ano (deputado federal). null sem os três grupos. */
+export function gruposLegenda(linhas: LinhaGrupoLeg[], ano: number): Record<GrupoVies, number> | null {
+  const doAno = linhas.filter((l) => l.ano === ano && l.cargo === CARGO_P5);
+  const r = Object.fromEntries(doAno.map((l) => [l.grupo, proporcaoLeg(Number(l.votos_legenda), Number(l.votos_nominais))]));
+  return GRUPOS_VIES.every((g) => r[g] !== undefined) ? (r as Record<GrupoVies, number>) : null;
+}
+
+/**
+ * Qual manchete usar e com que números ("de cada 100"): "padrao" quando a esquerda dá mais voto à legenda que os outros
+ * dois grupos e centro e direita empatam no número arredondado; "separado" quando a esquerda lidera mas os dois diferem;
+ * "sem-padrao" quando a esquerda não lidera (a frase não pode afirmar o que o dado não mostra).
+ */
+export function mancheteGrupos(g: Record<GrupoVies, number>): { chave: "padrao" | "separado" | "sem-padrao"; esq: string; centro: string; direita: string } {
+  const n = (v: number) => Math.round(v * 100);
+  const lidera = n(g.esquerda) > n(g.centro) && n(g.esquerda) > n(g.direita);
+  const chave = !lidera ? "sem-padrao" : n(g.centro) === n(g.direita) ? "padrao" : "separado";
+  return { chave, esq: deCada100(g.esquerda), centro: deCada100(g.centro), direita: deCada100(g.direita) };
+}
+
+export interface BarraLeg { partido: string; grupo: GrupoVies | null; proporcao: number; legenda: number; votos: number; ufs: string[] }
+
+/**
+ * As barras de um ano (deputado federal): os partidos com pelo menos `piso` dos votos do cargo, ordenados pela parte
+ * dos próprios votos dada só à legenda (a maior primeiro), e a média geral (todos os partidos somados, antes da divisão).
+ */
+export function barrasLegenda(linhas: LinhaPartidoLeg[], ano: number, piso = 0.01): { itens: BarraLeg[]; media: number } | null {
+  const doAno = linhas.filter((l) => l.ano === ano && l.cargo === CARGO_P5);
+  const votos = doAno.reduce((t, l) => t + Number(l.votos_legenda) + Number(l.votos_nominais), 0);
+  if (votos === 0) return null;
+  const legenda = doAno.reduce((t, l) => t + Number(l.votos_legenda), 0);
+  const itens = doAno
+    .map((l) => ({
+      partido: l.partido, grupo: l.grupo, legenda: Number(l.votos_legenda), votos: Number(l.votos_legenda) + Number(l.votos_nominais),
+      proporcao: proporcaoLeg(Number(l.votos_legenda), Number(l.votos_nominais)), ufs: l.ufs_legenda_maior ? l.ufs_legenda_maior.split(",") : [],
+    }))
+    .filter((b) => b.votos >= piso * votos)
+    .sort((a, b) => b.proporcao - a.proporcao || a.partido.localeCompare(b.partido));
+  return { itens, media: legenda / votos };
+}
+
+/**
+ * O caso do cartão: o partido com a maior proporção na penúltima eleição geral, entre os que tiveram pelo menos `piso`
+ * dos votos, que caíram na última e que não estavam sinalizados (legenda acima dos nominais) naquele ano. A regra mora
+ * aqui; o nome do partido nunca é escrito na página.
+ */
+export function destaqueLegenda(linhas: LinhaPartidoLeg[], piso = 0.01): {
+  partido: string; grupo: GrupoVies | null; ref: { ano: number; proporcao: number }; depois: { ano: number; proporcao: number };
+  serie: { ano: number; proporcao: number }[];
+} | null {
+  const federal = linhas.filter((l) => l.cargo === CARGO_P5);
+  const anos = [...new Set(federal.map((l) => l.ano))].sort((a, b) => a - b);
+  if (anos.length < 2) return null;
+  const anoRef = anos[anos.length - 2], anoDepois = anos[anos.length - 1];
+  const ref = barrasLegenda(federal, anoRef, piso), depois = barrasLegenda(federal, anoDepois, 0);
+  if (!ref || !depois) return null;
+  const candidatos = ref.itens.filter((b) => {
+    const d = depois.itens.find((x) => x.partido === b.partido);
+    return b.ufs.length === 0 && d !== undefined && d.proporcao < b.proporcao;
+  });
+  const top = candidatos[0];   // as barras já vêm da maior proporção para a menor
+  if (!top) return null;
+  const serie = anos.flatMap((ano) => {
+    const l = federal.find((x) => x.ano === ano && x.partido === top.partido);
+    return l ? [{ ano, proporcao: proporcaoLeg(Number(l.votos_legenda), Number(l.votos_nominais)) }] : [];
+  });
+  return {
+    partido: top.partido, grupo: top.grupo, ref: { ano: anoRef, proporcao: top.proporcao },
+    depois: { ano: anoDepois, proporcao: depois.itens.find((x) => x.partido === top.partido)!.proporcao }, serie,
+  };
+}
+
+/** As UFs que ficaram fora da conta, por ano: "Amapá" em 2026. Vazio quando a API não devolve exclusões. */
+export function exclusoesPorAno(linhas: LinhaExclusaoLeg[], nomes: Record<string, string>): { ano: number; lista: string }[] {
+  const anos = [...new Set(linhas.map((l) => l.ano))].sort((a, b) => a - b);
+  return anos.map((ano) => ({
+    ano, lista: new Intl.ListFormat("pt-BR").format([...new Set(linhas.filter((l) => l.ano === ano).map((l) => nomes[l.uf] ?? l.uf))].sort()),
+  }));
+}
+
+/** Os sinalizados entre as barras, por UF: "PE (PDT)", "RR (PP e PCdoB)". Vazio sem nenhum. */
+export function listaSinalizados(itens: BarraLeg[]): string {
+  const porUf = new Map<string, string[]>();
+  for (const b of itens) for (const uf of b.ufs) porUf.set(uf, [...(porUf.get(uf) ?? []), b.partido]);
+  const fmt = new Intl.ListFormat("pt-BR");
+  return fmt.format([...porUf.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([uf, ps]) => `${uf} (${fmt.format(ps)})`));
+}
+
+/** O maior valor entre as barras de todos os anos: a mesma escala nas pílulas de ano, para comparar um ano com o outro. */
+export const maiorProporcao = (anos: { itens: BarraLeg[] }[]) => Math.max(0.0001, ...anos.flatMap((a) => a.itens.map((b) => b.proporcao)));
+
+// ---------- Índice das teclas: qual seção está na tela ----------
+
+/**
+ * A seção ativa no trilho de teclas: a última cujo topo já passou da `linha` (perto do alto da tela, onde as âncoras
+ * levam). No fim da página, quando as últimas seções não chegam a subir até a linha, vale a última que aparece na tela.
+ * Antes da primeira, nenhuma. Não depende da altura das seções nem da tela (uma seção baixa não deixa a seguinte acesa).
+ */
+export function secaoAtiva(tops: { id: string; top: number }[], { linha, altura, noFim }: { linha: number; altura: number; noFim: boolean }): string | null {
+  if (noFim) {
+    const visiveis = tops.filter((t) => t.top < altura);
+    if (visiveis.length) return visiveis[visiveis.length - 1].id;
+  }
+  let atual: string | null = null;
+  for (const t of tops) if (t.top <= linha) atual = t.id;
+  return atual;
+}
+
 // ---------- Legislativo: renovação (legislativo, tabela cadeiras) ----------
 
 export const ORDEM_RENOVACAO: Renovacao[] = ["reeleito", "ja_eleito", "estreante"];

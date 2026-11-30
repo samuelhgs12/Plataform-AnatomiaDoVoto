@@ -111,3 +111,7 @@ INSERT INTO participacao_eleitoral (id_participacao, id_eleicao, id_municipio, t
   (308, 32, 1, 1, 7000, 4900, 2100, 0, 0, 0.30);
 INSERT INTO indicador_municipal (id_municipio, ano_referencia, indicador, valor, fonte) VALUES
   (1, 2022, 'taxa_crescimento_geometrico_2010_2022', -1.5, 'IBGE');
+-- pergunta 5 na página inicial (q5_legenda): deputado federal em 2022 (eleição 6). Em MG, o PT tem mais legenda que
+-- nominais (sinalizado); no RJ, só voto de legenda e nenhum nominal: a UF sai da conta e vai para as exclusões
+INSERT INTO votos_partido_municipio (id_votos, id_eleicao, id_partido, id_municipio, turno, votos_nominais, votos_legenda) VALUES
+  (50, 6, 2, 1, 1, 800, 100), (51, 6, 3, 1, 1, 300, 400), (52, 6, 4, 3, 1, 0, 50);

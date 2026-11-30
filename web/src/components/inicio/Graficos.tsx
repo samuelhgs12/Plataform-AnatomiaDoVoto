@@ -20,8 +20,10 @@ export interface SerieLinha { chave: string; rotulo: string; pontos: { ano: numb
  * Uma ou mais séries no tempo. Ano municipal = círculo, ano geral = quadrado (a forma, não só a cor, diz o tipo de
  * eleição). Cada ponto tem o valor escrito, que aparece ao passar o mouse ou focar; o primeiro e o último ficam sempre.
  */
-export function LinhaTempo({ series, formato, descricao, teto, piso = 0, rotulosFim = false, largura = 640, altura = 380 }: {
+export function LinhaTempo({ series, formato, descricao, teto, piso = 0, rotulosFim = false, todosValores = false, largura = 640, altura = 380 }: {
   series: SerieLinha[]; formato: (v: number) => string; descricao: string; teto?: number; piso?: number; rotulosFim?: boolean;
+  /** o valor escrito em todos os pontos, não só no primeiro e no último (séries curtas) */
+  todosValores?: boolean;
   /** o tamanho do desenho (viewBox): menor quando o gráfico ocupa uma coluna estreita, para o texto não encolher */
   largura?: number; altura?: number;
 }) {
@@ -41,7 +43,7 @@ export function LinhaTempo({ series, formato, descricao, teto, piso = 0, rotulos
           <g key={s.chave} className={`lt-serie lt-${s.chave}`}>
             <path className="desenha lt-traco" d={caminho(pts)} pathLength={1} style={css({ "--atraso": `${k * 250}ms` })} />
             {s.pontos.map((p, i) => {
-              const fixo = i === 0 || i === s.pontos.length - 1;
+              const fixo = todosValores || i === 0 || i === s.pontos.length - 1;
               return (
                 <g key={p.ano} className={`lt-ponto surge${fixo ? " fixo" : ""}`} tabIndex={0} style={css({ "--i": i })}>
                   <title>{`${s.rotulo}, ${p.ano}: ${formato(p.valor)}`}</title>
@@ -415,6 +417,39 @@ export function BarrasExemplo({ itens, descricao }: { itens: { chave: string; va
           <span className="be-barra" />
         </div>
       ))}
+    </div>
+  );
+}
+
+// ---------- P5: a parte do voto de cada partido que foi só para a legenda ----------
+
+const ROTULO_GRUPO: Record<string, string> = { esquerda: "esquerda", centro: "centro", direita: "direita" };
+
+/**
+ * Uma barra por partido, da maior proporção para a menor, na mesma escala em todos os anos (`escala`). A cor é o grupo
+ * de viés do partido (os tokens --vi-* do mapa), e o grupo também vem escrito na linha, para a cor não ser o único
+ * código. A linha tracejada é a média de todos os partidos. Ao lado, a proporção e o volume de votos de legenda.
+ */
+export function BarrasProporcao({ itens, escala, media, mediaTexto, descricao }: {
+  itens: { partido: string; grupo: string | null; proporcao: number; valor: string; volume: string; sinal: boolean }[];
+  escala: number; media: number; mediaTexto: string; descricao: string;
+}) {
+  return (
+    <div className="barras-legenda" role="img" aria-label={descricao} style={css({ "--m": media / escala })}>
+      <p className="bl-chaves" aria-hidden="true">
+        {Object.keys(ROTULO_GRUPO).map((g) => <span key={g} className={`g-${g}`}>{ROTULO_GRUPO[g]}</span>)}
+        <span className="bl-chave-media">{mediaTexto}</span>
+      </p>
+      <ol aria-hidden="true">
+        {itens.map((b, k) => (
+          <li key={b.partido} className={`g-${b.grupo ?? "nd"}`} style={css({ "--p": b.proporcao / escala, "--i": k })}>
+            <b className="bl-sigla">{b.partido}{b.sinal && <sup>*</sup>}</b>
+            <span className="bl-grupo">{b.grupo ? ROTULO_GRUPO[b.grupo] : "sem nota"}</span>
+            <span className="bl-trilho"><i /></span>
+            <span className="bl-valor"><b>{b.valor}</b> <small>{b.volume}</small></span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

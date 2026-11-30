@@ -391,7 +391,7 @@ def test_candidatura_inexistente(client):
 
 
 def test_analises_listadas_a_partir_dos_arquivos_sql(client):
-    assert client.get("/api/analises").json() == ["cadeiras", "dinheiro", "legislativo", "municipios", "q1", "q10", "q2", "q3_abstencao_porte", "q4", "q5", "q8", "q9", "vies"]
+    assert client.get("/api/analises").json() == ["cadeiras", "dinheiro", "legislativo", "municipios", "q1", "q10", "q2", "q3_abstencao_porte", "q4", "q5", "q5_legenda", "q8", "q9", "vies"]
 
 
 def test_analise_devolve_cada_copy_como_tabela(client):
@@ -415,6 +415,20 @@ def test_q3_abstencao_por_porte_e_eleitores_por_adulto(client):
     # para 80 adultos; 2018 fica de fora (antes do Censo)
     assert dados["eleitores"]["linhas"] == [[2022, 1, 1, 0.25, None], [2024, 1, 1, 0.15, None]]
     assert dados["exemplo"]["linhas"] == [[2024, "3100001", "Alvorada", "MG", 8100, 80, 101.25]]
+
+
+def test_q5_legenda_recorte_exclusoes_e_sinalizacao(client):
+    dados = client.get("/api/analises/q5_legenda").json()
+    assert set(dados) == {"serie", "partidos", "grupos", "exclusoes"}
+    # o RJ de 2022 só tem voto de legenda: sai de todas as contas e é listado
+    assert dados["exclusoes"]["linhas"] == [[2022, "Deputado federal", "RJ", 50]]
+    # vereador nos anos municipais, deputado federal nos gerais; o estadual (eleição 7) não entra
+    assert dados["serie"]["linhas"] == [[2020, "Vereador", 230, 2300], [2022, "Deputado federal", 500, 1100]]
+    # as barras são só de deputado federal, com a nota, o grupo e a UF em que a legenda supera os nominais
+    assert dados["partidos"]["colunas"] == ["ano", "cargo", "numero", "partido", "votos_legenda", "votos_nominais", "score", "grupo", "ufs_legenda_maior"]
+    assert dados["partidos"]["linhas"] == [[2022, "Deputado federal", 13, "PT", 400, 300, -69.11, "esquerda", "MG"],
+                                           [2022, "Deputado federal", 55, "PSD", 100, 800, 29.59, "direita", None]]
+    assert dados["grupos"]["linhas"] == [[2022, "Deputado federal", "direita", 100, 800], [2022, "Deputado federal", "esquerda", 400, 300]]
 
 
 def test_q4_instrucao_dos_eleitos_e_da_populacao(client):
