@@ -757,3 +757,47 @@
   .js .dp-marca, .js .dp-barra b, .js .dp-ponto b { transition: opacity 400ms ease; transition-delay: calc(var(--i) * 80ms + 650ms); }
   .js [data-revelar]:not([data-in]) :is(.dp-marca, .dp-barra b, .dp-ponto b) { opacity: 0; }
 }
+
+/* ---------- P6: a idade ou o lugar ---------- */
+/* a segunda faixa numa coluna só: título, pílulas de ano e os dois gráficos lado a lado, na mesma largura */
+.faixa--inteira { grid-template-columns: minmax(0, 1fr); }
+.idade-lugar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: clamp(32px, 5vw, 88px); align-items: start; }
+.idade-lugar figure { margin: 0; }
+.idade-lugar figcaption { display: grid; gap: 2px; margin: 0 0 16px; }
+.idade-lugar figcaption b { font-size: 17px; font-weight: 650; }
+.idade-lugar figcaption span { font-size: 14.5px; line-height: 1.4; color: var(--muted); }
+/* o mesmo desenho da régua da seção 7 (faixas de fundo, linha do zero, ponto cheio); a coluna do rótulo tem a mesma
+   largura nos dois gráficos, então a escala de −100 a +100 tem o mesmo tamanho dos dois lados */
+.pontos-vies { display: grid; gap: 6px; }
+.pv-linha { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 12px; align-items: center; }
+.pv-cabeca { margin-bottom: 4px; }
+.pontos-vies > .pv-linha:not(.pv-cabeca, .pv-pe) { min-height: 38px; }
+.pv-cabeca > div { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+.pv-cabeca small { display: block; font-weight: 400; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pv-rotulo { font-size: 15px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.pv-rotulo small { display: block; font-size: 12.5px; color: var(--muted); }
+.pv-trilho { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); height: 30px; container-type: inline-size; }
+.pv-ponto { position: absolute; top: 50%; left: 0; display: flex; align-items: center; transform: translate(calc(var(--x) * 100cqw - 6px), -50%); }
+.pv-ponto::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 3px var(--bg); }
+.pv-ponto b { margin-left: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+/* o colchete do menor ao maior ponto, com a distância escrita embaixo */
+.pv-escala { position: relative; height: 36px; }
+.pv-colchete {
+  position: absolute; top: 0; left: calc(var(--de) * 100%); width: calc((var(--ate) - var(--de)) * 100%); min-width: 4px; height: 9px;
+  box-sizing: border-box; border: 2px solid var(--corrige); border-top: 0;
+}
+.pv-colchete b {
+  position: absolute; top: 13px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--corrige) 70%, var(--fg));
+}
+.il-comparacao { margin: 28px 0 0; max-width: 62ch; font-size: 19px; line-height: 1.5; text-wrap: pretty; }
+.il-comparacao strong {
+  font-weight: 700;
+  background: linear-gradient(color-mix(in srgb, var(--amarelo-400) 48%, transparent), color-mix(in srgb, var(--amarelo-400) 48%, transparent)) no-repeat 0 88% / 100% 0.42em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.il-ressalva { margin: 12px 0 0; max-width: 72ch; font-size: 14px; line-height: 1.5; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .js .pv-ponto { transition: transform 1100ms var(--ease-expo), opacity 300ms ease; transition-delay: calc(var(--i) * 100ms + 200ms); }
+  .js [data-revelar]:not([data-in]) .pv-ponto { transform: translate(calc(50cqw - 6px), -50%); opacity: 0; }
+}

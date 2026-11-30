@@ -115,3 +115,7 @@ INSERT INTO indicador_municipal (id_municipio, ano_referencia, indicador, valor,
 -- nominais (sinalizado); no RJ, só voto de legenda e nenhum nominal: a UF sai da conta e vai para as exclusões
 INSERT INTO votos_partido_municipio (id_votos, id_eleicao, id_partido, id_municipio, turno, votos_nominais, votos_legenda) VALUES
   (50, 6, 2, 1, 1, 800, 100), (51, 6, 3, 1, 1, 300, 400), (52, 6, 4, 3, 1, 0, 50);
+-- pergunta 6 (idade × viés): o eleitorado de Campo Alegre (RJ) em 2022, 100 de 400 com 60 anos ou mais; com Alvorada
+-- (MG, 310 de 610), são os dois municípios com viés de deputado federal em 2022
+INSERT INTO perfil_eleitorado (id_perfil, id_municipio, id_faixa, ano, genero, grau_instrucao, eleitores) VALUES
+  (8, 3, 15, 2022, 'FEMININO', 'ENSINO MÉDIO COMPLETO', 100), (9, 3, 8, 2022, 'MASCULINO', 'SUPERIOR COMPLETO', 300);

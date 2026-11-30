@@ -337,6 +337,44 @@ export function ReguaVies({ series, descricao, formato }: { series: { cargo: str
   );
 }
 
+// ---------- P6: idade × viés, um ponto por grupo na escala da seção 7 ----------
+
+/**
+ * Um ponto por linha (o viés médio do grupo) sobre as cinco faixas da seção 7, na escala fixa de −100 a +100: dois
+ * gráficos lado a lado ficam comparáveis porque as posições já vêm de `posicaoNaEscala`. Embaixo, um colchete do menor
+ * ao maior ponto com a distância escrita. O rótulo de cada linha é texto; o valor vai ao lado do ponto.
+ */
+export function PontosVies({ linhas, amplitude, formato, descricao }: {
+  linhas: { chave: string; rotulo: string; sub?: string; vies: number; posicao: number }[];
+  amplitude: { de: number; ate: number; texto: string };
+  formato: (v: number) => string; descricao: string;
+}) {
+  return (
+    <div className="pontos-vies" role="img" aria-label={descricao}>
+      <div className="pv-linha pv-cabeca" aria-hidden="true">
+        <span />
+        <div>{FAIXAS_VIES.map((f) => <span key={f.id}>{f.rotulo}<small>{f.de} a {f.ate}</small></span>)}</div>
+      </div>
+      {linhas.map((l, i) => (
+        <div key={l.chave} className="pv-linha" aria-hidden="true">
+          <span className="pv-rotulo">{l.rotulo}{l.sub && <small>{l.sub}</small>}</span>
+          <div className="pv-trilho">
+            {FAIXAS_VIES.map((f) => <i key={f.id} className="rv-faixa" />)}
+            <i className="rv-zero" />
+            <span className="pv-ponto" style={css({ "--x": l.posicao, "--i": i })}><b>{formato(l.vies)}</b></span>
+          </div>
+        </div>
+      ))}
+      <div className="pv-linha pv-pe" aria-hidden="true">
+        <span />
+        <div className="pv-escala">
+          <span className="pv-colchete" style={css({ "--de": amplitude.de, "--ate": amplitude.ate })}><b>{amplitude.texto}</b></span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ---------- P3: a abstenção por porte da cidade, eleição a eleição ----------
 
 /**

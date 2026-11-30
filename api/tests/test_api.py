@@ -391,7 +391,7 @@ def test_candidatura_inexistente(client):
 
 
 def test_analises_listadas_a_partir_dos_arquivos_sql(client):
-    assert client.get("/api/analises").json() == ["cadeiras", "dinheiro", "legislativo", "municipios", "q1", "q10", "q2", "q3_abstencao_porte", "q4", "q5", "q5_legenda", "q8", "q9", "vies"]
+    assert client.get("/api/analises").json() == ["cadeiras", "dinheiro", "legislativo", "municipios", "q1", "q10", "q2", "q3_abstencao_porte", "q4", "q5", "q5_legenda", "q6_idade_vies", "q8", "q9", "vies"]
 
 
 def test_analise_devolve_cada_copy_como_tabela(client):
@@ -427,6 +427,24 @@ def test_q5_legenda_recorte_exclusoes_e_sinalizacao(client):
     # as barras são só de deputado federal, com a UF em que a legenda supera os nominais
     assert dados["partidos"]["colunas"] == ["ano", "cargo", "numero", "partido", "votos_legenda", "votos_nominais", "ufs_legenda_maior"]
     assert dados["partidos"]["linhas"] == [[2022, "Deputado federal", 13, "PT", 400, 300, "MG"], [2022, "Deputado federal", 55, "PSD", 100, 800, None]]
+
+
+def test_q6_idade_e_vies_por_quinto_e_por_estado(client):
+    dados = client.get("/api/analises/q6_idade_vies").json()
+    assert set(dados) == {"eleitorado", "quintos", "estados", "correlacao"}
+    # os seis estados somados, sem a faixa inválida (Serra Azul entra: o eleitorado não depende do cod_ibge)
+    assert dados["eleitorado"]["linhas"] == [[2022, 2009, 1599, 410]]
+    # Alvorada (MG): PSD 900 votos × 29,59 e PT 700 × −69,11 → −13,59, com 310 de 610 eleitores com 60+;
+    # Campo Alegre (RJ): só o PL (49,34), 100 de 400 com 60+. Dois municípios: o mais jovem no 1º quinto
+    assert dados["quintos"]["colunas"] == ["ano", "quinto", "municipios", "idosos_min", "idosos_max", "vies"]
+    q1, q2 = dados["quintos"]["linhas"]
+    assert q1[:3] == [2022, 1, 1] and q1[3] == pytest.approx(0.25) and q1[5] == pytest.approx(49.34)
+    assert q2[:3] == [2022, 2, 1] and q2[3] == pytest.approx(310 / 610) and q2[5] == pytest.approx(-13.59)
+    assert [l[:3] for l in dados["estados"]["linhas"]] == [[2022, "MG", 1], [2022, "RJ", 1]]
+    # correlação nos seis estados (uf vazia) e por UF (um município só: sem correlação)
+    (todos, mg, rj) = dados["correlacao"]["linhas"]
+    assert todos[:3] == [2022, None, 2] and todos[3] == pytest.approx(-1)
+    assert (mg[1], mg[3], rj[1], rj[3]) == ("MG", None, "RJ", None)
 
 
 def test_q4_instrucao_dos_eleitos_e_da_populacao(client):
@@ -779,7 +797,7 @@ def test_vies_e_idade_por_municipio(client):
     (d,) = [l for l in tab("votados") if l["ano"] == 2022 and l["cargo"] == "Deputado estadual"]
     assert (d["cod_ibge"], d["votos"], d["votos_idade"], d["soma_idade"], d["votos_jovem"]) == ("3100001", 33000, 33000, 1410000, 0)
     # eleitorado: ponto médio de cada faixa (100 anos ou mais = 100), sem a faixa inválida
-    (e,) = tab("eleitorado")
+    (e,) = [l for l in tab("eleitorado") if l["cod_ibge"] == "3100001"]
     assert (e["ano"], e["cod_ibge"], e["eleitores"], float(e["soma_idade"]), e["jovens"], e["idosos"]) == (2022, "3100001", 610, 26600, 300, 310)
     # população de 16 anos ou mais no Censo 2022
     assert tab("populacao") == [{"uf": "MG", "cod_ibge": "3100001", "pessoas": 100, "soma_idade": 4690, "jovens": 50, "idosos": 50}]

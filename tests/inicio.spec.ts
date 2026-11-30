@@ -14,7 +14,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 160
     await page.goto('/', { waitUntil: 'networkidle' });
     for (const id of SECOES) {
       await page.evaluate((i) => { location.hash = i; }, id);
-      await expect(page.locator('.indice-teclas a[aria-current="true"]'), `#${id}`).toHaveAttribute('href', `#${id}`);
+      // a 1ª âncora espera a hidratação, que no WebKit sob carga passa dos 5 s
+      await expect(page.locator('.indice-teclas a[aria-current="true"]'), `#${id}`).toHaveAttribute('href', `#${id}`, { timeout: 20_000 });
     }
   });
 }
@@ -25,11 +26,31 @@ test('seção 5: as pílulas de ano trocam só as barras', async ({ page }) => {
   const manchete = await secao.locator('.vt-manchete').innerText();
   const cartao = await secao.locator('aside.caso h3').innerText();
   // a tecla acesa no trilho só aparece depois que o React hidratou a página: antes disso, o clique pode se perder
-  await expect(page.locator('.indice-teclas a[aria-current="true"]')).toHaveAttribute('href', '#p5');
+  await expect(page.locator('.indice-teclas a[aria-current="true"]')).toHaveAttribute('href', '#p5', { timeout: 20_000 });
   await secao.locator('.faixa label', { hasText: '2022' }).click();
   await expect(secao.getByRole('radio', { name: '2022' })).toBeChecked();
   await expect(secao.getByRole('img', { name: /deputado federal 2022/ })).toBeVisible();
   await expect(secao.getByRole('img', { name: /deputado federal 2026/ })).toBeHidden();
   expect(await secao.locator('.vt-manchete').innerText()).toBe(manchete);
   expect(await secao.locator('aside.caso h3').innerText()).toBe(cartao);
+});
+
+test('seção 6: as pílulas de ano trocam os dois gráficos e a frase de comparação juntos', async ({ page }) => {
+  await page.goto('/#p6', { waitUntil: 'networkidle' });
+  const secao = page.locator('#p6');
+  const manchete = await secao.locator('.vt-manchete').innerText();
+  await expect(page.locator('.indice-teclas a[aria-current="true"]')).toHaveAttribute('href', '#p6', { timeout: 20_000 });
+  const visivel = () => secao.locator('.abas-painel:visible');
+  const frase2026 = await visivel().locator('.il-comparacao').innerText();
+  await expect(secao.getByRole('img', { name: /deputado federal 2026, de −100 a \+100, em cinco grupos/ })).toBeVisible();
+  await expect(secao.getByRole('img', { name: /cada estado, deputado federal 2026/ })).toBeVisible();
+  await secao.locator('.faixa label', { hasText: '2018' }).click();
+  await expect(secao.getByRole('radio', { name: '2018' })).toBeChecked();
+  // os dois gráficos do ano novo aparecem, os de 2026 somem, e a frase muda junto
+  await expect(secao.getByRole('img', { name: /deputado federal 2018, de −100 a \+100, em cinco grupos/ })).toBeVisible();
+  await expect(secao.getByRole('img', { name: /cada estado, deputado federal 2018/ })).toBeVisible();
+  await expect(secao.getByRole('img', { name: /cada estado, deputado federal 2026/ })).toBeHidden();
+  expect(await visivel().locator('.il-comparacao').innerText()).not.toBe(frase2026);
+  // a manchete é da série inteira e não muda com o ano
+  expect(await secao.locator('.vt-manchete').innerText()).toBe(manchete);
 });

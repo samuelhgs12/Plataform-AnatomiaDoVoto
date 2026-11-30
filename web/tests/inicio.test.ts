@@ -3,6 +3,8 @@ import {
   curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, ultimoAnoCompleto, preencher, propagandaEmOrdem, custosRecentes, deCada100, degrauDe, escadaPatrimonio, vitoriasPorPosicao, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
   instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, propagandaDe100, indicadorXAbstencao, serieLegendaP5, barrasLegenda, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, secaoAtiva, CARGO_P5, seriesPorPorte, contrastePorte, eixoAbstencao, cartaoEleitores, paresCrescimento, quaseIgual, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
   renovacaoDaCasa, resumoAbstencao, serieAbstencaoSeis, TECLAS, tipicosDoCargo, vezesTopoBase, viesProporcionais,
+  serieEleitoradoP6, tabelaCorrelacaoP6, idadeOuLugar, anosIdadeOuLugar, leituraIdadeLugar, emPontos, movimentoVies,
+  type LinhaQuintoQ6, type LinhaEstadoQ6,
   type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaPosicao, type LinhaFontes, type LinhaMedianaQ8, type LinhaPermanencia, type LinhaPropaganda,
 } from "../src/lib/inicio";
 import type { LinhaParticipacao, LinhaIndicador } from "../src/lib/abstencao";
@@ -204,6 +206,78 @@ describe("exclusoesPorAno e listaSinalizados", () => {
     const b = (partido: string, ufs: string[]) => ({ partido, proporcao: 0, legenda: 0, votos: 0, ufs });
     expect(listaSinalizados([b("PDT", ["PE"]), b("PP", ["RR"]), b("PCdoB", ["RR"]), b("PT", [])])).toBe("PE (PDT) e RR (PP e PCdoB)");
     expect(listaSinalizados([b("PT", [])])).toBe("");
+  });
+});
+
+describe("P6: idade do eleitorado × viés dos municípios", () => {
+  const q = (ano: number, quinto: number, vies: number): LinhaQuintoQ6 => ({ ano, quinto, municipios: 10, idosos_min: quinto / 10, idosos_max: quinto / 10 + 0.05, vies });
+  const e = (ano: number, uf: string, vies: number): LinhaEstadoQ6 => ({ ano, uf, municipios: 5, vies });
+  const quintos = [
+    ...[16, 17, 18, 20, 21].map((v, i) => q(2018, i + 1, v)),
+    ...[17, 16.5, 18.8, 20.1, 20.1].map((v, i) => q(2026, i + 1, v)),
+  ];
+  const estados = [e(2018, "RJ", 35), e(2018, "PE", 12), e(2026, "RR", 41.9), e(2026, "AP", 8.6), e(2026, "MG", 19.6), e(2022, "MG", 18)];
+
+  it("a série do eleitorado: a parte de jovens e de idosos, em ordem de ano", () => {
+    expect(serieEleitoradoP6([
+      { ano: 2026, eleitores: 200, jovens: 40, idosos: 52 }, { ano: 2018, eleitores: 100, jovens: 24, idosos: 21 }, { ano: 2020, eleitores: 0, jovens: 0, idosos: 0 },
+    ])).toEqual([{ ano: 2018, jovens: 0.24, idosos: 0.21 }, { ano: 2026, jovens: 0.2, idosos: 0.26 }]);
+  });
+
+  it("os dois gráficos usam a mesma escala de −100 a +100: o mesmo viés cai na mesma posição", () => {
+    const p = idadeOuLugar([q(2026, 1, 20), q(2026, 2, -60)], [e(2026, "MG", 20), e(2026, "PE", 100)], 2026)!;
+    expect(p.idade[0].posicao).toBe(p.lugar[0].posicao);
+    expect(p.idade[0].posicao).toBeCloseTo(0.6);
+    expect(p.idade[1].posicao).toBeCloseTo(0.2);
+    expect(p.lugar[1].posicao).toBe(1);
+    expect(p.amplitude.idade.de).toBeCloseTo(0.2);
+    expect(p.amplitude.lugar.ate).toBe(1);
+  });
+
+  it("quintos do mais jovem ao mais velho, estados do mais à esquerda ao mais à direita, e a distância de cada lado", () => {
+    const p = idadeOuLugar(quintos, estados, 2026)!;
+    expect(p.idade.map((x) => x.quinto)).toEqual([1, 2, 3, 4, 5]);
+    expect(p.idade[0].de).toBe(0.1);
+    expect(p.idade[0].ate).toBeCloseTo(0.15);
+    expect(p.lugar.map((x) => x.uf)).toEqual(["AP", "MG", "RR"]);
+    expect(p.amplitude.idade).toMatchObject({ menor: 16.5, maior: 20.1, pontos: 4 });
+    expect(p.amplitude.lugar).toMatchObject({ menor: 8.6, maior: 41.9, pontos: 33 });
+  });
+
+  it("o controle de ano troca os dois gráficos e a frase juntos", () => {
+    const antes = idadeOuLugar(quintos, estados, 2018)!, depois = idadeOuLugar(quintos, estados, 2026)!;
+    expect(antes.idade.map((x) => x.vies)).toEqual([16, 17, 18, 20, 21]);
+    expect(antes.lugar.map((x) => x.uf)).toEqual(["PE", "RJ"]);
+    expect([antes.amplitude.idade.pontos, antes.amplitude.lugar.pontos]).toEqual([5, 23]);
+    expect([depois.amplitude.idade.pontos, depois.amplitude.lugar.pontos]).toEqual([4, 33]);
+    // só entram nas pílulas os anos com os dois gráficos (2022 tem um estado e nenhum quinto)
+    expect(anosIdadeOuLugar(quintos, estados)).toEqual([2018, 2026]);
+    expect(idadeOuLugar(quintos, estados, 2022)).toBeNull();
+  });
+
+  it("a leitura: o lugar pesa mais quando os estados se afastam pelo menos o dobro dos quintos", () => {
+    expect(leituraIdadeLugar(idadeOuLugar(quintos, estados, 2026)!.amplitude)).toBe("padrao");
+    const perto = idadeOuLugar([q(2026, 1, 10), q(2026, 2, 20)], [e(2026, "MG", 10), e(2026, "RJ", 25)], 2026)!;
+    expect(leituraIdadeLugar(perto.amplitude)).toBe("parecido");
+  });
+
+  it("a tabela de correlação da /sobre: os seis estados primeiro, uma coluna por ano", () => {
+    const t = tabelaCorrelacaoP6([
+      { ano: 2026, uf: "RR", municipios: 15, r: 0.77 }, { ano: 2026, uf: null, municipios: 1239, r: 0.09 },
+      { ano: 2018, uf: null, municipios: 1230, r: 0.11 }, { ano: 2026, uf: "AP", municipios: 16, r: null },
+    ]);
+    expect(t.anos).toEqual([2018, 2026]);
+    expect(t.linhas).toEqual([
+      { uf: null, municipios: 1239, r: [0.11, 0.09] }, { uf: "AP", municipios: 16, r: [null, null] }, { uf: "RR", municipios: 15, r: [null, 0.77] },
+    ]);
+  });
+
+  it("emPontos e o movimento do viés em palavras das faixas", () => {
+    expect([emPontos(4), emPontos(1)]).toEqual(["4 pontos", "1 ponto"]);
+    expect(movimentoVies(21.3, 14.2)).toEqual({ sentido: "esquerda", movimento: "da centro-direita para o centro" });
+    expect(movimentoVies(14, 10)).toEqual({ sentido: "esquerda", movimento: "mais para a esquerda, dentro do centro" });
+    expect(movimentoVies(25, 30).sentido).toBe("direita");
+    expect(movimentoVies(10, 10.2)).toEqual({ sentido: "parado", movimento: "quase igual, dentro do centro" });
   });
 });
 

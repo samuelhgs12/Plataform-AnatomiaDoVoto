@@ -3,7 +3,7 @@
 import { mediana, porteDe, PORTES, type LinhaResumo } from "./territorio";
 import { censoDoAno, classe, correlacao, indicadoresPorMunicipio, nomeProprio, quantis, somarParticipacao, taxaDe, type LinhaIndicador, type LinhaMunicipio, type LinhaParticipacao } from "./abstencao";
 import type { LinhaLegenda } from "./legenda";
-import type { LinhaCadeira, Casa, Renovacao } from "./legislativo";
+import { faixaVies, posicaoNaEscala, type LinhaCadeira, type Casa, type Faixa, type Renovacao } from "./legislativo";
 import { perfilEleitos, perfilPopulacao, partes, type LinhaEleitosInstrucao, type LinhaPopulacaoInstrucao } from "./instrucao";
 import { idadePorMunicipio, medirIdade, parear, serieVies, votadosPorMunicipio, type ChaveCargo, type LinhaEleitorado, type LinhaVies, type LinhaVotados } from "./vies";
 
@@ -584,6 +584,92 @@ export function lerRelacao(r: number): string {
   const f = Math.abs(r);
   if (f < 0.1) return "quase nenhuma relação";
   return `relação ${f < 0.3 ? "fraca" : f < 0.5 ? "moderada" : "forte"}`;
+}
+
+// ---------- P6 na página inicial: a idade do eleitorado e o viés dos municípios (q6_idade_vies) ----------
+
+export interface LinhaEleitoradoQ6 { ano: number; eleitores: number; jovens: number; idosos: number }
+export interface LinhaQuintoQ6 { ano: number; quinto: number; municipios: number; idosos_min: number; idosos_max: number; vies: number }
+export interface LinhaEstadoQ6 { ano: number; uf: string; municipios: number; vies: number }
+
+/** A parte de 16 a 29 anos e a de 60 anos ou mais no eleitorado dos seis estados, eleição a eleição. */
+export function serieEleitoradoP6(linhas: LinhaEleitoradoQ6[]): { ano: number; jovens: number; idosos: number }[] {
+  return linhas.filter((l) => l.eleitores > 0).sort((a, b) => a.ano - b.ano)
+    .map((l) => ({ ano: l.ano, jovens: l.jovens / l.eleitores, idosos: l.idosos / l.eleitores }));
+}
+
+/** Uma linha de um dos dois gráficos de pontos: o viés médio e a posição dele na escala de −100 a +100 (0 a 1). */
+export interface PontoViesP6 { chave: string; vies: number; posicao: number; municipios: number }
+export interface QuintoP6 extends PontoViesP6 { quinto: number; de: number; ate: number }
+export interface EstadoP6 extends PontoViesP6 { uf: string }
+/** A distância entre o menor e o maior ponto de um gráfico: em pontos de viés e nas posições da escala. */
+export interface AmplitudeP6 { menor: number; maior: number; pontos: number; de: number; ate: number }
+
+const amplitudeDe = (vs: number[]): AmplitudeP6 => {
+  const menor = Math.min(...vs), maior = Math.max(...vs);
+  return { menor, maior, pontos: Math.round(maior - menor), de: posicaoNaEscala(menor), ate: posicaoNaEscala(maior) };
+};
+
+/**
+ * Os dois gráficos de um ano, na MESMA escala (−100 a +100, `posicaoNaEscala`): o viés médio dos municípios por quinto
+ * da parte de eleitores com 60 anos ou mais (do mais jovem ao mais velho) e por estado (do mais à esquerda ao mais à
+ * direita), cada um com a distância entre o menor e o maior ponto. Nulo se faltar um dos dois no ano.
+ */
+export function idadeOuLugar(quintos: LinhaQuintoQ6[], estados: LinhaEstadoQ6[], ano: number): { ano: number; idade: QuintoP6[]; lugar: EstadoP6[]; amplitude: { idade: AmplitudeP6; lugar: AmplitudeP6 } } | null {
+  const idade = quintos.filter((l) => l.ano === ano).sort((a, b) => a.quinto - b.quinto)
+    .map((l) => ({ chave: `q${l.quinto}`, quinto: l.quinto, de: l.idosos_min, ate: l.idosos_max, vies: l.vies, posicao: posicaoNaEscala(l.vies), municipios: l.municipios }));
+  const lugar = estados.filter((l) => l.ano === ano).sort((a, b) => a.vies - b.vies || a.uf.localeCompare(b.uf))
+    .map((l) => ({ chave: l.uf, uf: l.uf, vies: l.vies, posicao: posicaoNaEscala(l.vies), municipios: l.municipios }));
+  if (idade.length < 2 || lugar.length < 2) return null;
+  return { ano, idade, lugar, amplitude: { idade: amplitudeDe(idade.map((p) => p.vies)), lugar: amplitudeDe(lugar.map((p) => p.vies)) } };
+}
+
+export interface LinhaCorrelacaoQ6 { ano: number; uf: string | null; municipios: number; r: number | null }
+
+/**
+ * A correlação entre o viés e a parte de 60+ para a /sobre: uma linha para os seis estados (uf vazia) e uma por UF, em
+ * ordem alfabética, com uma coluna por ano; o número de municípios é o do ano mais recente.
+ */
+export function tabelaCorrelacaoP6(linhas: LinhaCorrelacaoQ6[]): { anos: number[]; linhas: { uf: string | null; municipios: number; r: (number | null)[] }[] } {
+  const anos = [...new Set(linhas.map((l) => l.ano))].sort((a, b) => a - b);
+  const ufs = [...new Set(linhas.map((l) => l.uf))].sort((a, b) => (a === null ? -1 : b === null ? 1 : a.localeCompare(b)));
+  return {
+    anos,
+    linhas: ufs.map((uf) => {
+      const da = linhas.filter((l) => l.uf === uf);
+      const recente = da.reduce((m, l) => (l.ano > m.ano ? l : m), da[0]);
+      return { uf, municipios: recente.municipios, r: anos.map((ano) => da.find((l) => l.ano === ano)?.r ?? null) };
+    }),
+  };
+}
+
+/** Os anos com os dois gráficos, do mais antigo ao mais novo (as pílulas da seção). */
+export const anosIdadeOuLugar = (quintos: LinhaQuintoQ6[], estados: LinhaEstadoQ6[]) =>
+  [...new Set(quintos.map((l) => l.ano))].sort((a, b) => a - b).filter((ano) => idadeOuLugar(quintos, estados, ano) !== null);
+
+/**
+ * Qual texto vale para o ano: "padrao" quando a distância entre os estados é pelo menos o dobro da distância entre os
+ * quintos de idade (o lugar pesa mais), "parecido" quando não. A manchete e a frase sob os gráficos usam a mesma regra.
+ */
+export const leituraIdadeLugar = (a: { idade: AmplitudeP6; lugar: AmplitudeP6 }): "padrao" | "parecido" =>
+  a.lugar.maior - a.lugar.menor >= 2 * (a.idade.maior - a.idade.menor) ? "padrao" : "parecido";
+
+/** "4 pontos", "1 ponto". */
+export const emPontos = (n: number) => `${n} ${Math.abs(n) === 1 ? "ponto" : "pontos"}`;
+
+const DE_FAIXA: Record<Faixa, string> = { e: "da esquerda", ce: "da centro-esquerda", c: "do centro", cd: "da centro-direita", d: "da direita" };
+const PARA_FAIXA: Record<Faixa, string> = { e: "para a esquerda", ce: "para a centro-esquerda", c: "para o centro", cd: "para a centro-direita", d: "para a direita" };
+const DENTRO_FAIXA: Record<Faixa, string> = { e: "dentro da esquerda", ce: "dentro da centro-esquerda", c: "dentro do centro", cd: "dentro da centro-direita", d: "dentro da direita" };
+
+/**
+ * Para onde o voto foi entre dois anos, em palavras das faixas de viés: "da centro-direita para o centro" ou, na mesma
+ * faixa, "mais para a esquerda, dentro do centro". `sentido` escolhe a frase de contexto.
+ */
+export function movimentoVies(antes: number, depois: number): { sentido: "esquerda" | "direita" | "parado"; movimento: string } {
+  const fa = faixaVies(antes), fd = faixaVies(depois);
+  const sentido = depois < antes - 0.5 ? "esquerda" : depois > antes + 0.5 ? "direita" : "parado";
+  if (fa !== fd) return { sentido, movimento: `${DE_FAIXA[fa]} ${PARA_FAIXA[fd]}` };
+  return { sentido, movimento: sentido === "parado" ? `quase igual, ${DENTRO_FAIXA[fd]}` : `mais para a ${sentido}, ${DENTRO_FAIXA[fd]}` };
 }
 
 // ---------- P7: viés (vies, tabela vies) ----------

@@ -355,6 +355,34 @@ CREATE TABLE populacao_idade (
 
 -- Candidatura com cargo, tipo de eleição e flags de resultado. É a base das perguntas 1, 2, 8, 9 e 10.
 -- Para gasto/receita (perguntas 1, 2, 8, 9) filtre ordinaria = true e eh_titular = true.
+-- o viés de cada município: a nota dos partidos (bls9_cascata_v1) ponderada pelos votos, deputado federal nos anos
+-- gerais e vereador nos municipais (a mesma definição do banco real)
+CREATE VIEW vw_vies_municipio AS
+WITH v AS (
+    SELECT e.ano, g.nome AS cargo, vpm.id_municipio, vpm.id_partido,
+           coalesce(vpm.votos_nominais, 0) + coalesce(vpm.votos_legenda, 0) AS votos
+    FROM votos_partido_municipio vpm
+    JOIN eleicao e ON e.id_eleicao = vpm.id_eleicao
+    JOIN cargo g   ON g.id_cargo = e.id_cargo
+    WHERE vpm.turno = 1 AND e.tipo_eleicao = 'ORDINARIA'
+      AND ((e.ano % 4 = 2 AND g.cd_cargo_tse = '6') OR (e.ano % 4 = 0 AND g.cd_cargo_tse = '13'))
+), t AS (
+    SELECT v.ano, v.cargo, v.id_municipio,
+           sum(v.votos * vp.score) AS soma_ponderada,
+           sum(v.votos) FILTER (WHERE vp.score IS NOT NULL) AS votos_com_score,
+           sum(v.votos) FILTER (WHERE vp.fonte IN ('bls', 'bls_fusao', 'bls_onda_vizinha')) AS votos_bls,
+           sum(v.votos) AS votos_total
+    FROM v
+    LEFT JOIN vies_partido vp ON vp.id_partido = v.id_partido AND vp.ano_eleicao = v.ano AND vp.versao_algoritmo = 'bls9_cascata_v1'
+    GROUP BY v.ano, v.cargo, v.id_municipio
+)
+SELECT t.ano, t.cargo, m.uf, t.id_municipio,
+       round(t.soma_ponderada / nullif(t.votos_com_score, 0), 2) AS vies,
+       round(coalesce(t.votos_com_score, 0) / nullif(t.votos_total, 0.0), 4) AS cobertura,
+       round(coalesce(t.votos_bls, 0) / nullif(t.votos_total, 0.0), 4) AS cobertura_bls,
+       coalesce(t.votos_com_score, 0) AS votos_com_score, t.votos_total
+FROM t JOIN municipio m ON m.id_municipio = t.id_municipio;
+
 CREATE VIEW vw_candidatura AS
 SELECT c.id_candidatura, c.ano, c.ue, c.uf, c.id_municipio, c.id_candidato, c.id_partido,
        c.nome_urna, c.sequencial, c.id_eleicao, e.id_cargo, g.nome AS cargo, g.sistema, g.eh_titular,

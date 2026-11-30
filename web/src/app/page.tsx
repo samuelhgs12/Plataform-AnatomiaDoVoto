@@ -7,7 +7,7 @@ import { IndiceTeclas } from "@/components/inicio/IndiceTeclas";
 import { Abas } from "@/components/inicio/Abas";
 import {
   BarrasPares, ColunasTaxa, type ColunaEscada, CurvaCarreira, DoisPaineis, Escada, GradeTipos, BarrasExemplo, BarrasProporcao, LinhasPorte, LegendaFormas, LinhaTempo,
-  ReguaVies, TendenciaEstreantes,
+  ReguaVies, PontosVies, TendenciaEstreantes,
 } from "@/components/inicio/Graficos";
 import { lerAnalise } from "@/lib/api";
 import { comoObjetos, lerEstatico } from "@/lib/data";
@@ -19,11 +19,12 @@ import { hrefMapaDinheiro } from "@/lib/dinheiro";
 import { ESCOPO, ANOS_ELEICAO, METODOLOGIA, type IdMetodologia } from "@/lib/metodologia";
 import { ANOS_LEGISLATIVO, semResultado, UFS_PROJETO, type LinhaCadeira, type LinhaSemResultado } from "@/lib/legislativo";
 import type { LinhaEleitosInstrucao, LinhaPopulacaoInstrucao } from "@/lib/instrucao";
-import type { LinhaEleitorado, LinhaVies } from "@/lib/vies";
+import type { LinhaVies } from "@/lib/vies";
 import { brl, brlCentavos, compacto, inteiro, pct, reais } from "@/lib/format";
 import type { LinhaResumo } from "@/lib/territorio";
 import {
-  cartaoEleitores, contrastePorte, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, serieLegendaP5, CARGO_P5, curvaCarreira, deCada100, eixoAbstencao, paresCrescimento, quaseIgual, seriesPorPorte, degrauDe, escadaPatrimonio, faltando, fmtScore, idadeDoEleitorado, instrucaoComparada,
+  cartaoEleitores, contrastePorte, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, serieLegendaP5, CARGO_P5, curvaCarreira, deCada100, eixoAbstencao, paresCrescimento, quaseIgual, seriesPorPorte, degrauDe, escadaPatrimonio, faltando, fmtScore, instrucaoComparada,
+  serieEleitoradoP6, idadeOuLugar, anosIdadeOuLugar, leituraIdadeLugar, emPontos, movimentoVies, type LinhaEleitoradoQ6, type LinhaQuintoQ6, type LinhaEstadoQ6,
   maiorForaDoTopo, ORDEM_SECOES, pontoEm, preencher, propagandaDe100, propagandaEmOrdem, PROPAGANDA_NA_FRASE, quintosDoAno, contrastePortes, custoPorEstado, custoPorPorte,
   estreantesPorAno, resumoAbstencao, sempreCaindo, serieAbstencaoSeis, sucessoPorFaixa, TECLAS, ultimoAnoCompleto, viesProporcionais,
   vitoriasPorPosicao,
@@ -132,7 +133,7 @@ function Secao({ id, titulo, fonte, variante = "secao--esq", recortes, controle,
 }
 
 export default async function Inicio() {
-  const [dados, q1, q2, q8, q9, q5, leg, q10, q4, eleitorado, vies, mun, q3] = await Promise.all([
+  const [dados, q1, q2, q8, q9, q5, leg, q10, q4, q6, vies, mun, q3] = await Promise.all([
     lerEstatico("mapa"),
     lerAnalise("q1", ["custo"]),
     lerAnalise("q2", ["pat_decis", "pat_posicoes"]),
@@ -142,8 +143,8 @@ export default async function Inicio() {
     lerAnalise("legislativo", ["cadeiras", "sem_resultado"]),
     lerAnalise("q10", ["permanencia"]),
     lerAnalise("q4", ["eleitos", "populacao"]),
-    lerAnalise("vies", ["eleitorado"]),   // uma tabela por pedido: cada resposta fica abaixo de 2 MB (cache do Next)
-    lerAnalise("vies", ["vies"]),
+    lerAnalise("q6_idade_vies", ["eleitorado", "quintos", "estados"]),
+    lerAnalise("vies", ["vies"]),   // uma tabela por pedido: cada resposta fica abaixo de 2 MB (cache do Next)
     lerAnalise("municipios", ["resumo"]),   // P1: o custo de prefeito e vereador por porte da cidade
     lerAnalise("q3_abstencao_porte", ["porte", "eleitores", "exemplo"]),
   ]);
@@ -448,14 +449,78 @@ export default async function Inicio() {
   const anoInst = eleitosInst.length ? Math.max(...eleitosInst.map((l) => l.ano)) : null;
   const instrucao = anoInst !== null ? instrucaoComparada(eleitosInst, comoObjetos<LinhaPopulacaoInstrucao>(q4?.populacao), anoInst) : null;
 
-  // ---------- P6: idade ----------
-  const idades = idadeDoEleitorado(comoObjetos<LinhaEleitorado>(eleitorado?.eleitorado));
-  const id0 = idades[0], idN = idades[idades.length - 1];
-
   // ---------- P7: viés ----------
   const seriesVies = viesProporcionais(comoObjetos<LinhaVies>(vies?.vies));
   const viesFed = seriesVies.find((s) => s.chave === "dep-federal");
   const vies0 = viesFed?.pontos[0], viesN = viesFed?.pontos[viesFed.pontos.length - 1];
+
+  // ---------- P6: o eleitorado envelheceu, e o voto? (q6_idade_vies; o contexto usa o mesmo viés da P7) ----------
+  const idades = serieEleitoradoP6(comoObjetos<LinhaEleitoradoQ6>(q6?.eleitorado));
+  const id0 = idades[0], idN = idades.at(-1);
+  const quintosP6 = comoObjetos<LinhaQuintoQ6>(q6?.quintos), estadosP6 = comoObjetos<LinhaEstadoQ6>(q6?.estados);
+  const paineisP6 = anosIdadeOuLugar(quintosP6, estadosP6).flatMap((ano) => idadeOuLugar(quintosP6, estadosP6, ano) ?? []);
+  const painelP6 = paineisP6.at(-1);
+  const textoP6 = (chave: string, valores: Record<string, string | number | null | undefined> = {}) => preencher(METODOLOGIA.p6.cartao?.[chave] ?? "", valores);
+  const movP6 = vies0 && viesN ? movimentoVies(vies0.score, viesN.score) : null;
+  const recP6: Recorte | null = id0 && idN && idades.length > 1 && painelP6 ? {
+    rotulo: "Idade",
+    manchete: manchete("p6", leituraIdadeLugar(painelP6.amplitude), { antes: deCada100(id0.idosos), depois: deCada100(idN.idosos), anoAntes: id0.ano }),
+    contexto: movP6 && vies0 && viesN ? <Trechos t={textoP6(`contexto-${movP6.sentido}`, { movimento: movP6.movimento, antes: fmtScore(vies0.score), depois: fmtScore(viesN.score) })} /> : undefined,
+    grafico: (
+      <figure className="grafico grafico--compacto">
+        <LinhaTempo
+          rotulosFim largura={640} altura={260} formato={pct0} piso={0.1} teto={0.3}
+          series={[
+            { chave: "jovens", rotulo: "16 a 29 anos", pontos: idades.map((i) => ({ ano: i.ano, valor: i.jovens, municipal: i.ano % 4 === 0 })) },
+            { chave: "idosos", rotulo: "60 anos ou mais", pontos: idades.map((i) => ({ ano: i.ano, valor: i.idosos, municipal: i.ano % 4 === 0 })) },
+          ]}
+          descricao={`Parte do eleitorado dos seis estados por faixa de idade: ${idades.map((i) => `${i.ano}, ${pct0(i.jovens)} de 16 a 29 anos e ${pct0(i.idosos)} com 60 ou mais`).join("; ")}.`}
+        />
+        <figcaption><LegendaFormas /></figcaption>
+      </figure>
+    ),
+    extra: (
+      <div className="faixa faixa--inteira">
+        <section aria-labelledby="h-idade-lugar">
+          <h3 id="h-idade-lugar"><Trechos t={textoP6("titulo")} /></h3>
+          <Abas
+            nome="anos-p6" legenda="Eleição" inicial={paineisP6.length - 1}
+            itens={paineisP6.map((p) => {
+              const ai = p.amplitude.idade, al = p.amplitude.lugar;
+              return {
+                rotulo: String(p.ano),
+                conteudo: (
+                  <>
+                    <div className="idade-lugar">
+                      <figure className="grafico">
+                        <figcaption><b><Trechos t={textoP6("idade")} /></b><span><Trechos t={textoP6("idade-sub")} /></span></figcaption>
+                        <PontosVies
+                          formato={fmtScore} amplitude={{ de: ai.de, ate: ai.ate, texto: emPontos(ai.pontos) }}
+                          linhas={p.idade.map((x) => ({ chave: x.chave, rotulo: `${Math.round(x.de * 100)} a ${pct0(x.ate)}`, sub: x.quinto === 1 ? "as mais jovens" : x.quinto === p.idade.length ? "as mais velhas" : undefined, vies: x.vies, posicao: x.posicao }))}
+                          descricao={`Viés médio das cidades, deputado federal ${p.ano}, de −100 a +100, em cinco grupos pela parte de eleitores com 60 anos ou mais, do mais jovem ao mais velho: ${p.idade.map((x) => `${pct0(x.de)} a ${pct0(x.ate)}, ${fmtScore(x.vies)}`).join("; ")}. Do menor ao maior: ${emPontos(ai.pontos)}.`}
+                        />
+                      </figure>
+                      <figure className="grafico">
+                        <figcaption><b><Trechos t={textoP6("lugar")} /></b><span><Trechos t={textoP6("lugar-sub")} /></span></figcaption>
+                        <PontosVies
+                          formato={fmtScore} amplitude={{ de: al.de, ate: al.ate, texto: emPontos(al.pontos) }}
+                          linhas={p.lugar.map((x) => ({ chave: x.chave, rotulo: NOME_UF[x.uf] ?? x.uf, vies: x.vies, posicao: x.posicao }))}
+                          descricao={`Viés médio das cidades de cada estado, deputado federal ${p.ano}, de −100 a +100: ${p.lugar.map((x) => `${NOME_UF[x.uf] ?? x.uf}, ${fmtScore(x.vies)}`).join("; ")}. Do menor ao maior: ${emPontos(al.pontos)}.`}
+                        />
+                      </figure>
+                    </div>
+                    <p className="il-comparacao"><Trechos t={textoP6(`comparacao-${leituraIdadeLugar(p.amplitude)}`, { idade: emPontos(ai.pontos), lugar: emPontos(al.pontos) })} /></p>
+                  </>
+                ),
+              };
+            })}
+          />
+          <p className="il-ressalva"><Trechos t={textoP6("ressalva")} /></p>
+        </section>
+      </div>
+    ),
+    acao: { rotulo: "Ver a idade no mapa", href: `/mapa?ver=idade&ano=${idN.ano}#mapa` },
+  } : null;
 
   const secoes: Record<IdSecao, ReactNode> = {
     p3: (
@@ -563,27 +628,9 @@ export default async function Inicio() {
     ),
     p6: (
       <Secao
-        id="p6" fonte="TSE · perfil do eleitorado" titulo="Quem vota está mais velho?"
-        acao={{ rotulo: "Ver a idade no mapa", href: "/mapa?ver=idade#mapa" }}
-        recortes={[id0 && idN && idades.length > 1 && {
-          rotulo: "Idade",
-          manchete: manchete("p6", "padrao", { anoAntes: id0.ano, jovensAntes: deCada100(id0.jovens), idososAntes: deCada100(id0.idosos), ano: idN.ano, jovens: deCada100(idN.jovens), idosos: deCada100(idN.idosos) }),
-          grafico: (
-            <figure className="grafico">
-              <LinhaTempo
-                rotulosFim
-                series={[
-                  { chave: "jovens", rotulo: "16 a 29 anos", pontos: idades.map((i) => ({ ano: i.ano, valor: i.jovens, municipal: i.ano % 4 === 0 })) },
-                  { chave: "idosos", rotulo: "60 anos ou mais", pontos: idades.map((i) => ({ ano: i.ano, valor: i.idosos, municipal: i.ano % 4 === 0 })) },
-                ]}
-                formato={pct0} piso={0.1} teto={0.3}
-                descricao={`Parte do eleitorado por faixa de idade: ${idades.map((i) => `${i.ano}, ${pct0(i.jovens)} de 16 a 29 anos e ${pct0(i.idosos)} com 60 ou mais`).join("; ")}.`}
-              />
-              <figcaption><LegendaFormas /></figcaption>
-            </figure>
-          ),
-          acao: { rotulo: "Ver a idade no mapa", href: `/mapa?ver=idade&ano=${idN.ano}#mapa` },
-        }]}
+        id="p6" fonte={id0 && idN ? `TSE · perfil do eleitorado e votos por partido · ${id0.ano}–${idN.ano}` : "TSE · perfil do eleitorado e votos por partido"}
+        titulo="Quem vota está mais velho, e isso muda o voto?"
+        acao={{ rotulo: "Ver a idade no mapa", href: "/mapa?ver=idade#mapa" }} recortes={[recP6]}
       />
     ),
     p7: (
