@@ -27,6 +27,13 @@ export interface Metodologia {
   sql: string[];
   /** linha de fonte que a página da análise mostra no rodapé */
   fonte?: string;
+  /**
+   * Página inicial: a manchete de cada recorte da seção, por chave ("padrao" quando a seção não tem controle). {nome} vem
+   * dos mesmos dados do gráfico (preencher, em src/lib/inicio.ts) e **…** é o número em destaque. Até ~35 palavras.
+   */
+  manchete?: Record<string, string>;
+  /** Página inicial: no máximo uma frase sob o gráfico (o que a medida é, ou o principal "isso não prova"). */
+  contexto?: string;
 }
 
 export const REPOSITORIO = "https://github.com/samuelhgs12/Plataform-AnatomiaDoVoto";
@@ -51,7 +58,7 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
     id: "mapa",
     resposta: "A abstenção de cada estado e município, de 2008 a 2026. Em 2008, 2010 e 2012 dá para pôr ao lado um indicador do Censo 2010 (renda, escolaridade, IDHM e outros), e em 2020, 2022 e 2024 um do Censo 2022, e ver se os dois andam juntos.",
     formula: { resultado: "abstenção", parcelas: ["eleitores que faltaram", "eleitores aptos"], operador: "÷" },
-    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/" }],
+    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/mapa" }],
     anos: "2008–2026",
     cargos: "Governador (anos gerais) e prefeito (anos municipais)",
     turno: "1º turno",
@@ -81,16 +88,18 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "A outra metade da pergunta, a votação por partido, ainda não tem página.",
     ],
     sql: ["pipeline/sql/mapa.sql"],
+    manchete: { padrao: "A abstenção nos seis estados subiu de {antes} em {anoAntes} para **{depois} em {ano}**." },
+    contexto: "Abstenção é a parte dos eleitores aptos que não foi à urna no 1º turno.",
   },
 
   dinheiro: {
     id: "dinheiro",
     resposta: "Quanto as campanhas gastaram por vaga, cidade por cidade, e se quem teve mais dinheiro, ou mais dinheiro público, se elegeu mais. De 2018 a 2026.",
     ondeVer: [
-      { rotulo: "Ver no mapa", href: "/?ver=dinheiro#mapa" },
-      { rotulo: "Pergunta 1", href: "/?ver=dinheiro#mapa" },
-      { rotulo: "Pergunta 2", href: "/?ver=dinheiro&pintar=voto#mapa" },
-      { rotulo: "Pergunta 8", href: "/?ver=dinheiro&pintar=publico#mapa" },
+      { rotulo: "Ver no mapa", href: "/mapa?ver=dinheiro#mapa" },
+      { rotulo: "Pergunta 1", href: "/mapa?ver=dinheiro#mapa" },
+      { rotulo: "Pergunta 2", href: "/mapa?ver=dinheiro&pintar=voto#mapa" },
+      { rotulo: "Pergunta 8", href: "/mapa?ver=dinheiro&pintar=publico#mapa" },
     ],
     anos: "2018–2026",
     cargos: "Todos os cargos titulares",
@@ -115,7 +124,7 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
     id: "p1",
     resposta: "Quanto todas as campanhas a um cargo gastaram, dividido pelo número de vagas, por ano e estado.",
     formula: { resultado: "custo da cadeira", parcelas: ["gasto de todas as campanhas ao cargo", "número de vagas"], operador: "÷" },
-    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/?ver=dinheiro#mapa" }],
+    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/mapa?ver=dinheiro#mapa" }],
     anos: "2018–2026",
     cargos: "Todos os cargos titulares",
     dados: ["vw_despesa_candidatura (sobre despesa_campanha)", "vagas", "candidatura, eleicao, cargo e rotulo_resultado"],
@@ -126,18 +135,26 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Gasto por candidato (a fórmula do enunciado) = gasto de quem disputou ÷ número de candidatos que disputaram. Só titulares e eleições ordinárias; vagas conforme o TSE.",
       "Candidato que não entregou a prestação final conta com gasto zero (são poucos: cerca de 1% do valor). Não há dados de despesas antes de 2018 na base.",
       "Valores exatamente como declarados ao TSE em cada eleição, sem nenhum ajuste.",
+      "Uma vaga de prefeito numa cidade pequena e outra numa capital não se comparam direto. Por isso as cidades são agrupadas pelo tamanho do eleitorado, e cada grupo mostra a cidade típica: a do meio da fila quando todas são postas em ordem (a mediana).",
+      "Gasto por eleitor é o mesmo gasto dividido pelos eleitores aptos da cidade (ou do estado, para deputado).",
     ],
     limites: ["Não é salário nem o custo do mandato.", "Valores sem correção pela inflação."],
     sql: ["api/app/analises/q1.sql"],
+    manchete: {
+      prefeito: "Ser prefeito numa cidade com {maior} custa **{vezes} vezes mais** que numa com {menor}: {vagaMaior} contra {vagaMenor} por vaga, em {ano}.",
+      vereador: "Na eleição de vereador de {ano}, as campanhas gastaram {eleitorMenor} por eleitor nas cidades com {menor} e **{eleitorMaior} nas com {maior}**.",
+      deputado: "Em {ano}, as campanhas a deputado federal gastaram de {eleitorMin} por eleitor ({ufMin}) a **{eleitorMax} por eleitor ({ufMax})**.",
+    },
+    contexto: "Cada cidade é comparada só com as do mesmo tamanho, nos valores declarados ao TSE, sem correção pela inflação.",
   },
 
   p2: {
     id: "p2",
     resposta: "Se, na mesma disputa, quem declarou mais patrimônio se elegeu mais: a taxa de eleição do candidato sem bens até o mais rico, cidade por cidade, com e sem quem já tinha o cargo.",
     ondeVer: [
-      { rotulo: "Ver a resposta no mapa", href: "/?ver=dinheiro&pintar=voto#mapa" },
+      { rotulo: "Ver a resposta no mapa", href: "/mapa?ver=dinheiro&pintar=voto#mapa" },
     ],
-    anos: "2006–2024",
+    anos: "2006–2026",
     cargos: "Vereador, prefeito, deputados federal e estadual, governador e senador",
     turno: "Votos do 1º turno (pares e posição nos votos)",
     dados: ["bem_candidato (bens declarados)", "resultado_candidatura e rotulo_resultado", "candidatura, eleicao e cargo"],
@@ -151,24 +168,31 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Quem já tinha o cargo: eleito para o mesmo cargo, no mesmo lugar, na eleição anterior (4 anos antes; senador, também 8). Essas pessoas costumam ter mais bens e ganhar mais. “Sem quem já tinha o cargo” tira essas pessoas (vereador e deputados) ou as disputas inteiras com alguém tentando a reeleição (prefeito, governador e senador); os décimos continuam os da disputa inteira.",
       fraseParesP2(),
       "Patrimônio típico de eleitos e não eleitos: a mediana de quem declarou bens em cada grupo (quem não declarou nenhum bem fica de fora dessa conta). “N× mais” = o típico do eleito ÷ o do não eleito, arredondado; não aparece quando o não eleito típico é zero. O décimo mais rico (o mais rico de cada disputa, em prefeito, governador e senador): a parte dos eleitos que veio dele, ao lado da parte dos candidatos que ele é. O card ao lado também mostra a mesma medida da resposta na outra escolha (com todos ou sem quem já tinha o cargo).",
-      "Prefeito numa cidade, ou vereador numa cidade com menos de 15 candidatos: a escada mostra cada candidato, do que declarou menos ao que declarou mais, com a parte dos votos válidos nominais do 1º turno (com tão poucas pessoas, porcentagens por décimo não dizem nada). Governador e senador: a escada junta as cinco eleições do estado (2006 a 2022).",
+      "Prefeito numa cidade, ou vereador numa cidade com menos de 15 candidatos: a escada mostra cada candidato, do que declarou menos ao que declarou mais, com a parte dos votos válidos nominais do 1º turno (com tão poucas pessoas, porcentagens por décimo não dizem nada). Governador e senador: a escada junta as eleições do estado (2006 a 2026).",
       "Ao longo do tempo: a mesma medida em cada eleição do mesmo tipo, com todos e sem quem já tinha o cargo. Os valores são da época e são comparados só dentro de cada eleição, então a inflação não muda a ordem.",
       "Os candidatos: os de maior patrimônio, os de maior patrimônio que não se elegeram e os eleitos com menos bens (menor décimo da própria disputa; sem bens primeiro), com a posição de cada um na própria disputa.",
-      "Sucesso eleitoral = ter sido eleito, conforme o resultado final do TSE; votos do 1º turno. Só titulares, eleições ordinárias e quem de fato disputou, de 2006 a 2024.",
+      "Sucesso eleitoral = ter sido eleito, conforme o resultado final do TSE; votos do 1º turno. Só titulares, eleições ordinárias e quem de fato disputou, de 2006 a 2026.",
       "Os valores são os declarados, com possíveis erros de digitação (bilhões para vereador): nada é removido. Como as contas usam a ordem dentro da disputa, um valor absurdo muda só a posição daquela pessoa, mas ela aparece no topo das listas.",
     ],
     limites: [
       "Mostra que patrimônio e vitória andam juntos, não que o patrimônio fez ganhar: quem tem mais bens também costuma ter mais dinheiro de campanha, mais contatos e, muitas vezes, já um mandato.",
       "O patrimônio é o declarado pelo candidato: bens podem estar em nome de outras pessoas, com valor desatualizado ou digitado errado.",
       "Com poucos candidatos (cidades pequenas, uma disputa de governador), as porcentagens mudam muito com uma pessoa a mais ou a menos.",
+      "2026: o Amapá ainda não tem o resultado final na base (nenhum eleito), então as disputas de lá ficam fora desse ano; as eleições anteriores têm os seis estados. Como cada candidato é comparado só com a própria disputa, o recorte não muda a conta dos outros estados.",
+      "Na página inicial, governador e senador ficam de fora: são seis disputas por eleição, poucas para uma conclusão.",
     ],
     sql: ["api/app/analises/q2.sql"],
+    manchete: {
+      decimos: "Entre os candidatos a {cargo} em {ano}, os 10% que declararam mais bens se elegeram **{topo} vezes em cada 100**; os 10% que declararam menos, {base}.",
+      prefeito: "Nas eleições para prefeito de {ano}, o candidato mais rico da cidade venceu **{topo} de cada 100 disputas**; quem era o 4º mais rico ou abaixo, {base}.",
+    },
+    contexto: "O traço mostra a mesma conta sem quem já tinha o cargo: quem tem mais bens muitas vezes já tem um mandato.",
   },
 
   p8: {
     id: "p8",
     resposta: "Se eleitos e não eleitos usam dinheiro público e privado de forma diferente: quanto cada grupo recebeu, de onde veio e quantos dependeram dos fundos públicos.",
-    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/?ver=dinheiro&pintar=publico#mapa" }, { rotulo: "Gasto por vaga no mapa, cidade por cidade", href: "/?ver=dinheiro#mapa" }],
+    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/mapa?ver=dinheiro&pintar=publico#mapa" }, { rotulo: "Gasto por vaga no mapa, cidade por cidade", href: "/mapa?ver=dinheiro#mapa" }],
     anos: "2018–2026",
     cargos: "Todos os cargos titulares",
     dados: ["receita_campanha e fonte_recurso", "candidatura, eleicao, cargo e rotulo_resultado"],
@@ -183,18 +207,21 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "A resposta “Sim” ou “Não” só aparece quando a diferença entre os grupos é grande demais para ser acaso (teste estatístico, 95% de confiança) e de pelo menos 20%; com poucos candidatos, a página diz que não dá para afirmar.",
       "Não há dados de receita antes de 2018 na base, por isso não dá para comparar com o tempo em que empresas podiam doar (até 2015).",
       "Valores em reais da época, sem correção pela inflação.",
+      "Página inicial (deputado federal): em cada estado, quem recebeu dinheiro público para a campanha é dividido em quatro grupos do mesmo tamanho, do que recebeu menos ao que recebeu mais; quem não recebeu nada fica à parte. Dinheiro público é o do Fundo Eleitoral e do Fundo Partidário, que os partidos distribuem.",
     ],
     limites: [
       "Não dá para comparar com o tempo em que empresas podiam doar (até 2015): não há receitas antes de 2018 na base.",
       "Com diferença estatística, não quer dizer causa.",
     ],
     sql: ["api/app/analises/q8.sql"],
+    manchete: { padrao: "Entre os candidatos a deputado federal em {ano}, o quarto que mais recebeu dinheiro público se elegeu **{topo} vezes em cada 100**; os outros grupos, no máximo {fora}." },
+    contexto: "Andar junto não prova que o dinheiro faz ganhar: os partidos mandam mais dinheiro para quem já tem mais chance.",
   },
 
   p4: {
     id: "p4",
     resposta: "No mapa, a parte da população de 18 anos ou mais de cada município (Censo 2022) com o grau de instrução escolhido. Ao passar o mouse, o grau do prefeito eleito e o grau mais comum na população; no painel, os eleitos (prefeito e vereadores) de 2020 ou 2024 ao lado da população.",
-    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/?ver=instrucao" }],
+    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/mapa?ver=instrucao" }],
     anos: "2020 e 2024",
     cargos: "Prefeito e vereador eleitos",
     dados: [
@@ -217,12 +244,14 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Município sem prefeito eleito na eleição ordinária (eleição anulada, por exemplo) aparece sem prefeito.",
     ],
     sql: ["api/app/analises/q4.sql"],
+    manchete: { padrao: "Em {ano}, **{eleitos} de cada 100** prefeitos e vereadores eleitos tinham curso superior completo. Na população de 18 anos ou mais, {populacao}." },
+    contexto: "O grau dos eleitos é o que cada um declarou ao TSE; o da população vem do Censo 2022.",
   },
 
   p6: {
     id: "p6",
     resposta: "No mapa, a idade de quem vota em cada município: a idade média, a parte de 16 a 29 anos ou a de 60 anos ou mais. No painel, essa idade cruzada com a dos candidatos votados ali (municípios com eleitorado mais jovem votam em candidatos mais jovens?) ou com o viés político dos votos.",
-    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/?ver=idade" }],
+    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/mapa?ver=idade" }],
     anos: "2018–2026",
     cargos: "Presidente, deputado federal e estadual, senador, governador, prefeito e vereador (à escolha)",
     turno: "1º turno",
@@ -248,13 +277,15 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Correlação não é causa: idade, renda, região e religião andam juntas.",
     ],
     sql: ["api/app/analises/vies.sql"],
+    manchete: { padrao: "Em {anoAntes}, {jovensAntes} de cada 100 eleitores tinham de 16 a 29 anos e {idososAntes}, 60 anos ou mais. **Em {ano}, eram {jovens} e {idosos}**." },
+    contexto: "Eleitores aptos dos seis estados, pela idade no dia da eleição.",
   },
 
   p7: {
     id: "p7",
     resposta: "O viés político dos votos de cada município, estado ou dos seis estados juntos, de 2018 a 2026: a média do score dos partidos (−100 esquerda, +100 direita), ponderada pelos votos de cada partido. No mapa, a eleição escolhida; no painel, a linha do tempo.",
     formula: { resultado: "viés do município", parcelas: ["Σ votos do partido × score do partido", "votos em partidos com score"], operador: "÷" },
-    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/?ver=vies" }],
+    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/mapa?ver=vies" }],
     anos: "2018–2026",
     cargos: "Um de cada vez: presidente, deputado federal (padrão nos anos gerais), deputado estadual, senador, governador, vereador (padrão nos municipais) ou prefeito",
     turno: "1º turno",
@@ -281,13 +312,15 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Cada cargo tem só os anos em que foi disputado: três pontos nos cargos das eleições gerais (2018, 2022, 2026) e dois nos municipais (2020, 2024).",
     ],
     sql: ["api/app/analises/vies.sql"],
+    manchete: { padrao: "Nos votos para deputado federal dos seis estados, o viés foi de {antes} em {anoAntes} a **{depois} em {ano}**, numa escala de −100 (esquerda) a +100 (direita)." },
+    contexto: "É o viés dos partidos votados, não o de cada eleitor.",
   },
 
   p5: {
     id: "p5",
     resposta: "Quantidade e proporção dos votos de legenda de cada partido nas eleições para deputado e vereador, de 2018 a 2026, com as fusões e renomeações marcadas.",
     formula: { resultado: "proporção de legenda", parcelas: ["votos de legenda", "votos de legenda + votos nominais"], operador: "÷" },
-    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/?ver=legenda#mapa" }],
+    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/mapa?ver=legenda#mapa" }],
     anos: "2018–2026",
     cargos: "Deputado federal, deputado estadual e vereador",
     turno: "1º turno",
@@ -307,6 +340,8 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "A conta do puxador olha só a fase do quociente: sem os votos dele, as sobras também mudariam, mas dependem das outras listas.",
     ],
     sql: ["api/app/analises/q5.sql", "api/app/analises/cadeiras.sql"],
+    manchete: { padrao: "Para deputado, a parte dos votos dada só ao partido foi de {antes} em {anoAntes} a **{depois} em {ano}**." },
+    contexto: "Voto de legenda é digitar na urna só os dois números do partido e confirmar, sem escolher um candidato.",
     fonte: "Fonte: TSE, dados abertos; banco do projeto BDR. Cargos proporcionais, 1º turno, eleições ordinárias, em AP, ES, MG, PE, RJ e RR.",
   },
 
@@ -314,7 +349,7 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
     id: "p9",
     resposta: "No mapa, quanto as campanhas de cada cargo contrataram em propaganda, cidade por cidade ou no estado, dividido em impresso e de rua, rádio, TV e vídeo, e internet, com as peças de maior valor, de todos os candidatos ou só dos eleitos. No perfil de cada candidato, a mesma divisão para uma campanha, ao lado da campanha típica do mesmo cargo, ano e estado.",
     ondeVer: [
-      { rotulo: "Ver a resposta no mapa", href: "/?ver=dinheiro&pintar=propaganda#mapa" },
+      { rotulo: "Ver a resposta no mapa", href: "/mapa?ver=dinheiro&pintar=propaganda#mapa" },
       { rotulo: "A propaganda de um candidato, no perfil", href: "/candidatos" },
     ],
     anos: "2018–2026",
@@ -331,6 +366,8 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Material recebido pronto do partido não aparece.",
     ],
     sql: ["api/app/queries/pecas_geral.sql", "api/app/queries/pecas_eleitos.sql", "api/app/queries/pecas_municipio.sql", "api/app/queries/propaganda_totais.sql", "api/app/queries/propaganda_categorias.sql", "api/app/analises/q9.sql"],
+    manchete: { padrao: "De cada R$ 100 que as campanhas a {cargo} gastaram em {ano}, **R$ {v1} foram para {t1}**, R$ {v2} para {t2} e R$ {v3} para {t3}." },
+    contexto: "Impresso e de rua reúne santinhos, adesivos, jornais e carros de som.",
   },
 
   p10: {
@@ -352,13 +389,15 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Retenção por turma de estreia e trocas de partido no conjunto ainda não têm página.",
     ],
     sql: ["api/app/queries/candidato_carreira.sql", "api/app/analises/q10.sql"],
+    manchete: { padrao: "De quem estreou eleito em {turma}, **{disputam} de cada 100 ainda disputavam eleições {anos} anos depois**, e {elegem} ainda se elegiam." },
+    contexto: "A turma de um ano são as pessoas cuja primeira candidatura na base foi nesse ano; cada uma é seguida mesmo quando troca de partido ou de cargo.",
   },
 
   candidato: {
     id: "candidato",
     resposta: "Escolhido um nome, o mapa pinta cada município pela parte dos votos válidos do cargo que foi para essa candidatura. Para prefeito e vereador, destaca o município da disputa.",
     formula: { resultado: "parte no município", parcelas: ["votos da candidatura", "votos válidos do cargo no município"], operador: "÷" },
-    ondeVer: [{ rotulo: "Abrir a visão Candidato", href: "/?ver=candidato" }],
+    ondeVer: [{ rotulo: "Abrir a visão Candidato", href: "/mapa?ver=candidato" }],
     anos: "1998–2026",
     cargos: "Titulares, de vereador a presidente",
     turno: "1º e 2º turno, separados",
@@ -406,6 +445,11 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Valores de campanha sem correção pela inflação; não há despesas antes de 2018.",
     ],
     sql: ["api/app/analises/legislativo.sql"],
+    manchete: {
+      caindo: "Cada vez menos gente nova: na Câmara, os estreantes eram {antes} de cada 100 eleitos dos seis estados em {anoAntes}; **em {ano}, {depois}**.",
+      padrao: "Na Câmara, os estreantes eram {antes} de cada 100 eleitos dos seis estados em {anoAntes}; **em {ano}, {depois}**.",
+    },
+    contexto: "Estreante é quem não tinha nenhuma vitória na base, de 1998 em diante e nestes seis estados.",
   },
 };
 

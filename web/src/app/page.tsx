@@ -1,884 +1,603 @@
-import { Fragment, type CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { Rolar } from "@/components/Rolar";
-import { MapaAbstencao, type EstadoNoMapa, type MunicipioNoMapa } from "@/components/MapaAbstencao";
-import { centrarLupa, TELA } from "@/lib/lupa";
-import { MapaVivo } from "@/components/MapaVivo";
-import { Dispersao } from "@/components/Dispersao";
-import { EscolhaMunicipio } from "@/components/EscolhaMunicipio";
-import { SubmenuMapa } from "@/components/SubmenuMapa";
-import { CamadasMapa } from "@/components/CamadasMapa";
-import { BuscaCandidatoMapa } from "@/components/BuscaCandidatoMapa";
 import { Icone } from "@/components/Icone";
-import { apiGetOpcional, lerAnalise } from "@/lib/api";
+import { BotaoBusca } from "@/components/inicio/BotaoBusca";
+import { IndiceTeclas } from "@/components/inicio/IndiceTeclas";
+import { Abas } from "@/components/inicio/Abas";
+import {
+  BarrasPares, ColunasTaxa, type ColunaEscada, CurvaCarreira, DoisPaineis, Escada, GradeTipos, LegendaFormas, LinhaTempo,
+  ReguaVies, TendenciaEstreantes,
+} from "@/components/inicio/Graficos";
+import { lerAnalise } from "@/lib/api";
 import { comoObjetos, lerEstatico } from "@/lib/data";
+import type { LinhaMunicipio, LinhaParticipacao } from "@/lib/abstencao";
+import { ESTADOS_MAPA, MAPA_ALTURA, MAPA_LARGURA } from "@/lib/brasil-uf";
+import { CAIXA_UF } from "@/lib/brasil-municipios";
 import { NOME_UF } from "@/lib/financiamento";
+import { hrefMapaDinheiro } from "@/lib/dinheiro";
+import { ESCOPO, ANOS_ELEICAO, METODOLOGIA, type IdMetodologia } from "@/lib/metodologia";
+import { ANOS_LEGISLATIVO, semResultado, UFS_PROJETO, type LinhaCadeira, type LinhaSemResultado } from "@/lib/legislativo";
+import type { LinhaLegenda } from "@/lib/legenda";
+import type { LinhaEleitosInstrucao, LinhaPopulacaoInstrucao } from "@/lib/instrucao";
+import type { LinhaEleitorado, LinhaVies } from "@/lib/vies";
+import { brl, brlCentavos, inteiro, pct, reais } from "@/lib/format";
+import type { LinhaResumo } from "@/lib/territorio";
 import {
-  CARGOS, anosDe as anosDaLegenda, cicloDoAno, compararCiclos, cortesTom, faixaEventos, filtrar, resolverSelecao, resumoCiclos, resumoSerie, serie as serieLegenda,
-  sugestoes, type CargoCiclo, type EventoPartido, type LinhaLegenda, type Linhagem,
-} from "@/lib/legenda";
-import {
-  anoNaLegenda, casasDosCortes, doCargo, escalaDoMaior, faixasFixas, medirLegenda, rankingPartidos, resumoCamadas, situacaoComparativo, type Visao,
-} from "@/lib/mapa";
-import {
-  ANOS_CENSO, ANOS_POR_CENSO, INDICADORES_CENSO, anosDe, censoDoAno, indicadorNoCenso, indicadoresDoCenso, classe, compararComReferencia, composicaoEleitorado, corMunicipio, distribuicao, extremosAbstencao, reguaIndicador, correlacao, enquadrar, formatarIndicador, indicadoresPorMunicipio, lerCorrelacao,
-  mediaPonderada, nomeProprio, quantis, rotulosFaixas, serieAbstencao, somarParticipacao, taxaDe, tendencia,
-  type ChaveIndicador, type LinhaIndicador, type LinhaMunicipio, type LinhaParticipacao,
-} from "@/lib/abstencao";
-import { CAIXA_UF, CENTRO_MUNICIPIO } from "@/lib/brasil-municipios";
-import { MAPA_ALTURA, MAPA_LARGURA } from "@/lib/brasil-uf";
-import { compacto, inteiro, pct } from "@/lib/format";
-import { naRegua, type FichaDica } from "@/lib/dica";
-import { VisaoCandidato } from "@/components/VisaoCandidato";
-import { VisaoDinheiro } from "@/components/VisaoDinheiro";
-import { VisaoPatrimonio } from "@/components/VisaoPatrimonio";
-import { VisaoVies } from "@/components/VisaoVies";
-import { ANOS_CENSO_IDADE, MEDIDAS_IDADE, cargosDoAno as cargosVies, escolhaVies, paramsVies, type EscolhaVies } from "@/lib/vies";
-import { cargosDoAno, ehMunicipal, escolhaMapaDinheiro, hrefMapaDinheiro, opcoesMunicipio, PINTAR } from "@/lib/dinheiro";
-import { PORTES } from "@/lib/territorio";
-import { MiniMapa } from "@/components/MiniMapa";
-import { CartaoDica } from "@/components/CartaoDica";
-import { FaixaMunicipios } from "@/components/FaixaMunicipios";
-import { ExtremosAbstencao } from "@/components/ExtremosAbstencao";
-import { ComparaReferencia } from "@/components/ComparaReferencia";
-import { IndicadoresCenso, type LinhaIndicadorCenso } from "@/components/IndicadoresCenso";
-import { SerieLegenda } from "@/components/SerieLegenda";
-import { ComparaCiclos } from "@/components/ComparaCiclos";
-import { QuemPuxouQuem } from "@/components/CadeirasLegenda";
-import { ANOS_CADEIRAS, cargoDaLista, montarDisputa, puxadores, type DadosCadeiras, type LinhaCandidato, type LinhaDisputa, type LinhaLista } from "@/lib/cadeiras";
-import { BarrasInstrucao } from "@/components/BarrasInstrucao";
-import { EleitosInstrucao } from "@/components/EleitosInstrucao";
-import { CREDITO_FOTOS } from "@/lib/foto-candidato";
-import {
-  ANOS_INSTRUCAO, MEDIDAS, MEDIDA_PADRAO, contarNaMedida, grauDoEleito, linhasNiveis, separarEleitos, type EleitoInstrucao, medidaDe, parteNaMedida, perfilEleitos, perfilPopulacao, porMunicipio, predominante, rotuloNivel,
-  type LinhaEleitosInstrucao, type LinhaPopulacaoInstrucao, type LinhaPrefeito, type Municipio as MunicipioInstrucao,
-} from "@/lib/instrucao";
-import { abrangencia, candidaturasDe, noMapaEstatico, turnosDe, type CandidaturaMapa, type VotoMunicipio } from "@/lib/candidato-mapa";
+  curvaCarreira, deCada100, degrauDe, escadaPatrimonio, faltando, fmtScore, idadeDoEleitorado, instrucaoComparada, legendaPorAno,
+  maiorForaDoTopo, ORDEM_SECOES, pontoEm, preencher, propagandaDe100, propagandaEmOrdem, PROPAGANDA_NA_FRASE, quintosDoAno, contrastePortes, custoPorEstado, custoPorPorte,
+  estreantesPorAno, resumoAbstencao, sempreCaindo, serieAbstencaoSeis, sucessoPorFaixa, TECLAS, ultimoAnoCompleto, viesProporcionais,
+  vitoriasPorPosicao,
+  type CustoPorte, type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaPermanencia, type LinhaPosicao,
+  type LinhaPropaganda, type LinhaSucessoQ8, type Trecho,
+} from "@/lib/inicio";
+import "./inicio.css";
 
 export const dynamic = "force-dynamic";
 
-type SP = Promise<Record<string, string | string[] | undefined>>;
-const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const ROTULO_CARGO: Record<CargoCiclo, string> = { ambos: "Os dois", federal: "Federal", estadual: "Estadual" };
+const ROTULO_SECAO: Record<IdSecao, string> = {
+  ...Object.fromEntries(TECLAS.map((t) => [t.id, t.curto])) as Record<Exclude<IdSecao, "plenario">, string>,
+  plenario: "Plenário",
+};
+const TECLA: Record<IdSecao, string> = { ...Object.fromEntries(TECLAS.map((t) => [t.id, t.tecla])) as Record<Exclude<IdSecao, "plenario">, string>, plenario: "L" };
+/** A metodologia de cada seção: de lá vêm a manchete, a frase de contexto e o "Como calculamos" da /sobre. */
+const METODO: Record<IdSecao, IdMetodologia> = {
+  p1: "p1", p2: "p2", p3: "mapa", p4: "p4", p5: "p5", p6: "p6", p7: "p7", p8: "p8", p9: "p9", p10: "p10", plenario: "legislativo",
+};
 
-export default async function Home({ searchParams }: { searchParams: SP }) {
-  const sp = await searchParams;
-  const pediuInstrucao = um(sp.ver) === "instrucao";
-  const [q5, q4, dados] = await Promise.all([
-    lerAnalise("q5", ["legenda", "eventos", "linhagem"]),
-    pediuInstrucao ? lerAnalise("q4", ["eleitos", "prefeitos", "populacao"]) : Promise.resolve(null),   // só na sub-aba Instrução
-    lerEstatico("mapa"),
-  ]);
-  const legenda = comoObjetos<LinhaLegenda>(q5?.legenda);
-  const eventosLeg = comoObjetos<EventoPartido>(q5?.eventos);
-  const linhagem = comoObjetos<Linhagem>(q5?.linhagem);
-  const municipios = comoObjetos<LinhaMunicipio>(dados?.municipios);
-  const participacao = comoObjetos<LinhaParticipacao>(dados?.participacao);
-  const linhasInd = comoObjetos<LinhaIndicador>(dados?.indicadores);
+const css = (o: Record<string, string | number>) => o as CSSProperties;
+const pct1 = (v: number) => pct(v, 1);
+const pct0 = (v: number) => pct(v, 0);
+const lista = (xs: string[]) => new Intl.ListFormat("pt-BR").format(xs);
+const porEleitor = (v: number) => (v < 10 ? brlCentavos(v) : brl(v));   // R$ 4,65 ou R$ 33
+const nomes = (ufs: string[]) => lista(ufs.map((u) => NOME_UF[u] ?? u));
 
-  // filtros da URL, validados contra os dados: ano, estado, município, indicador e modo de cor
-  const anos = anosDe(participacao);
-  const anoPadrao = anos.includes(2012) ? 2012 : anos[anos.length - 1];
-  const ano = anos.includes(Number(um(sp.ano))) ? Number(um(sp.ano)) : anoPadrao;
-  const ufs = [...new Set(municipios.map((m) => m.uf))].sort();
-  const uf = ufs.find((u) => u === um(sp.uf));
+/** A manchete de um recorte, com os mesmos números que o gráfico recebe (o modelo mora em metodologia.ts). */
+const manchete = (id: IdSecao, chave: string, valores: Record<string, string | number | null | undefined>) =>
+  preencher(METODOLOGIA[METODO[id]].manchete?.[chave] ?? "", valores);
 
-  // visão do mapa: abstenção (padrão) ou voto de legenda, que só existe de 2018 em diante e só por estado
-  const anosLeg = anosDaLegenda(legenda);
-  const anoPedido = Number(um(sp.ano));
-  const anoPadraoLeg = anoNaLegenda(anoPadrao, anosLeg);
-  const anoLeg = anosLeg.includes(anoPedido) ? anoPedido : anoNaLegenda(anos.includes(anoPedido) ? anoPedido : anoPadrao, anosLeg);
-  const pediuLegenda = um(sp.ver) === "legenda";
-  const naCandidato = um(sp.ver) === "candidato";
-  const naDinheiro = um(sp.ver) === "dinheiro";   // camada Dinheiro (perguntas 1, 8 e 9: src/components/VisaoDinheiro.tsx; 2: VisaoPatrimonio)
-  // Comparar › Idade e Comparar › Viés (perguntas 6 e 7): src/components/VisaoVies.tsx
-  const subVies = um(sp.ver) === "idade" ? "idade" : um(sp.ver) === "vies" ? "vies" : null;
-  const naVies = subVies !== null;
-  const ver: Visao = naCandidato ? "candidato" : naDinheiro ? "dinheiro" : subVies ? subVies : pediuLegenda && anoLeg !== undefined ? "legenda"
-    : pediuInstrucao && q4?.eleitos && q4.prefeitos && q4.populacao ? "instrucao" : "abstencao";
-  const naLegenda = ver === "legenda";
-  // Comparar › Instrução (pergunta 4): só as eleições municipais comparadas com o Censo 2022; sem ano na URL, a mais recente
-  const naInstrucao = ver === "instrucao";
-  const anoInst = ANOS_INSTRUCAO.includes(anoPedido) ? anoPedido : ANOS_INSTRUCAO[ANOS_INSTRUCAO.length - 1];
-  const medida = medidaDe(um(sp.med));
-  // a legenda pinta só os estados: sem zoom nem município
-  const soEstados = naLegenda;
-  const cargo = CARGOS.find((c) => c === um(sp.cargo)) ?? "ambos";
-  // juntar: os votos dos partidos que se fundiram passam para o atual (DEM e PSL → UNIÃO), como na análise da pergunta 5
-  const juntar = naLegenda && um(sp.juntar) === "1";
-  const todosCiclos = naLegenda && um(sp.todos) === "1";   // a comparação entre ciclos com todos os partidos
-  const legendaVista = filtrar(legenda, { juntar, linhagem });
-  const pedido = legenda.find((l) => l.partido === um(sp.p))?.partido;
-  const partido = pedido && resolverSelecao([pedido], juntar, linhagem)[0];
+/** Um recorte de uma seção: a manchete, o gráfico e o link para a análise no mesmo recorte. */
+interface Recorte {
+  rotulo: string;
+  manchete: Trecho[] | null;
+  grafico: ReactNode;
+  acao: { rotulo: string; href: string };
+  /** só quando a seção ficaria enganosa sem a ressalva (um estado sem dado no ano, por exemplo) */
+  ressalva?: string;
+}
 
-  // na camada Dinheiro a cidade vai pelo código do IBGE (munDinheiro, mais abaixo), não pelo id_municipio
-  const mun = uf && !soEstados && !naDinheiro && !naVies ? municipios.find((m) => m.uf === uf && String(m.id_municipio) === um(sp.mun)) : undefined;
-  // cada eleição em volta de um Censo usa os indicadores dele (2008 a 2012: Censo 2010; 2020 a 2024: Censo 2022). O
-  // indicador pedido fica na URL mesmo quando o Censo do ano não o tem (o IDHM em 2022): volta ao trocar de ano
-  const censo = censoDoAno(ano);
-  const comCenso = censo !== undefined;
-  const censoUsado = censo ?? 2010;
-  const indicadores = indicadoresPorMunicipio(linhasInd, censoUsado);
-  const indPedido: ChaveIndicador = INDICADORES_CENSO.find((i) => i.chave === um(sp.ind))?.chave ?? "idhm";
-  const ind = indicadorNoCenso(indPedido, censoUsado);
-  const listaInd = indicadoresDoCenso(censoUsado);
-  const infoInd = listaInd.find((i) => i.chave === ind)!;
-  // a camada Comparativos ligada (cor=cruzar) fica na URL mesmo sem estado aberto; só pinta com um estado em zoom
-  const pediuCruzar = um(sp.cor) === "cruzar";
-  const cruzar = comCenso && !!uf && !naLegenda && pediuCruzar;
-
-  type Estado = { ver?: Visao; ano?: number; uf?: string | null; mun?: number | null; ind?: string; cor?: string | null; p?: string | null; cargo?: CargoCiclo; juntar?: boolean; todos?: boolean; med?: string };
-  const params = (nova: Estado) => {
-    const n = {
-      ver: ver === "candidato" || ver === "dinheiro" ? "abstencao" : ver, ano: naLegenda ? anoLeg! : naInstrucao ? anoInst : ano, uf, mun: mun?.id_municipio, ind: indPedido,
-      cor: pediuCruzar && ver === "abstencao" ? "cruzar" : null, p: partido, cargo, juntar, todos: todosCiclos, med: medida.chave, ...nova,
-    };
-    if (nova.uf !== undefined && nova.mun === undefined) n.mun = null;   // trocar de estado solta o município
-    const leg = n.ver === "legenda", inst = n.ver === "instrucao";
-    const p = new URLSearchParams();
-    if (leg || inst) p.set("ver", n.ver);
-    if (n.ano !== (leg ? anoPadraoLeg : inst ? ANOS_INSTRUCAO[ANOS_INSTRUCAO.length - 1] : anoPadrao)) p.set("ano", String(n.ano));
-    if (n.uf) p.set("uf", n.uf);
-    if (leg) {
-      if (n.p) p.set("p", n.p);
-      if (n.cargo !== "ambos") p.set("cargo", n.cargo);
-      if (n.juntar) p.set("juntar", "1");
-      if (n.todos) p.set("todos", "1");
-    } else if (inst) {
-      if (n.uf && n.mun) p.set("mun", String(n.mun));
-      if (n.med !== MEDIDA_PADRAO.chave) p.set("med", n.med);
-    } else {
-      if (n.uf && n.mun) p.set("mun", String(n.mun));
-      if (n.ind !== "idhm") p.set("ind", n.ind);
-      if (n.cor) p.set("cor", n.cor);
-    }
-    return p;
-  };
-  const href = (nova: Parameters<typeof params>[0]) => {
-    const s = params(nova).toString();
-    return `/${s ? `?${s}` : ""}#mapa`;
-  };
-
-  // abstenção do ano: cores em quintos (20% dos municípios dos seis estados em cada cor)
-  const doAno = new Map(participacao.filter((l) => l.ano === ano).map((l) => [l.id_municipio, l]));
-  const cortes = quantis([...doAno.values()].flatMap((l) => taxaDe(l) ?? []), 5);
-  const idsDe = (u?: string) => municipios.filter((m) => !u || m.uf === u).map((m) => m.id_municipio);
-  const totalDe = (ids: number[]) => somarParticipacao(ids.flatMap((id) => doAno.get(id) ?? []));
-  const nomeMun = new Map(municipios.map((m) => [m.id_municipio, nomeProprio(m.nome)]));
-  // a régua da dica vai do menor ao maior valor de cada escala, com uma faixa por cor do mapa
-  const extremos = (v: number[]) => [Math.min(...v), Math.max(...v)] as const;
-  const taxasAno = [...doAno.values()].flatMap((l) => taxaDe(l) ?? []);
-  const [minAno, maxAno] = extremos(taxasAno);
-  const QUINTOS = ["q0", "q1", "q2", "q3", "q4"];
-
-  const estados: EstadoNoMapa[] = ufs.map((u) => {
-    const t = totalDe(idsDe(u));
-    const ficha: FichaDica = {
-      titulo: NOME_UF[u] ?? u, sub: `${ano} · ${idsDe(u).length} municípios`,
-      medidas: [{ rotulo: "Abstenção", valor: pct(t.taxa), cores: QUINTOS, p: naRegua(t.taxa, cortes, minAno, maxAno) }],
-    };
-    return { uf: u, classe: `q${classe(t.taxa, cortes)}`, href: href({ uf: u === uf ? null : u }), sigla: u, valor: pct(t.taxa, 0), descricao: `${NOME_UF[u] ?? u}: ${pct(t.taxa)} de abstenção em ${ano}`, ficha };
-  });
-
-  // municípios do estado em zoom; no modo "cruzar", 3 × 3 cores: terço da abstenção × terço do indicador, dentro do estado
-  const idsUf = uf ? idsDe(uf) : [];
-  const corte3Abst = quantis(idsUf.flatMap((id) => taxaDe(doAno.get(id)) ?? []), 3);
-  const corte3Ind = quantis(idsUf.flatMap((id) => indicadores.get(id)?.[ind] ?? []), 3);
-  const [minAbstUf, maxAbstUf] = extremos(idsUf.flatMap((id) => taxaDe(doAno.get(id)) ?? []));
-  const [minIndUf, maxIndUf] = extremos(idsUf.flatMap((id) => indicadores.get(id)?.[ind] ?? []));
-  const caixa = uf && !soEstados ? CAIXA_UF[uf] : undefined;   // na legenda, o mapa fica nos seis estados
-  const noMapa: MunicipioNoMapa[] = !uf || !caixa ? [] : municipios.filter((m) => m.uf === uf && CENTRO_MUNICIPIO[m.cod_ibge]).map((m) => {
-    const t = taxaDe(doAno.get(m.id_municipio));
-    const v = indicadores.get(m.id_municipio)?.[ind];
-    const cor = corMunicipio(t, v, { quintos: cortes, tercosAbst: corte3Abst, tercosInd: corte3Ind }, cruzar);
-    const nome = nomeMun.get(m.id_municipio)!;
-    const dica = t == null ? `${nome}: sem dado em ${ano}` : `${nome}: ${pct(t)} de abstenção${cruzar && v != null ? ` · ${infoInd.rotulo} ${formatarIndicador(ind, v)}` : ""}`;
-    const atraso = (CENTRO_MUNICIPIO[m.cod_ibge][0] - caixa[0]) / (caixa[2] - caixa[0]);   // os municípios surgem de oeste para leste
-    // no cruzamento, cada régua é um eixo da legenda 3 × 3 (abstenção na base, indicador na coluna da esquerda)
-    const ficha: FichaDica = t == null ? { titulo: nome, sub: `${NOME_UF[uf]} · sem dado em ${ano}`, medidas: [] } : cruzar && v != null ? {
-      titulo: nome, sub: `${NOME_UF[uf]} · ${ano}`, celula: cor,
-      medidas: [
-        { rotulo: "Abstenção", valor: pct(t), cores: ["b00", "b01", "b02"], p: naRegua(t, corte3Abst, minAbstUf, maxAbstUf) },
-        { rotulo: infoInd.rotulo, valor: formatarIndicador(ind, v), cores: ["b00", "b10", "b20"], p: naRegua(v, corte3Ind, minIndUf, maxIndUf) },
-      ],
-    } : { titulo: nome, sub: `${NOME_UF[uf]} · ${ano}`, medidas: [{ rotulo: "Abstenção", valor: pct(t), cores: QUINTOS, p: naRegua(t, cortes, minAno, maxAno) }] };
-    return { ibge: m.cod_ibge, classe: cor, href: href({ mun: m.id_municipio === mun?.id_municipio ? null : m.id_municipio }), dica, atraso: Math.round(atraso * 100) / 100, ficha };
-  });
-  const camera = enquadrar(caixa ?? [0, 0, MAPA_LARGURA, MAPA_ALTURA], TELA.larg, TELA.alt, caixa ? 0.06 : 0.02);
-  const centro = mun ? CENTRO_MUNICIPIO[mun.cod_ibge] : undefined;
-
-  // painel: a unidade escolhida (município, estado ou os seis estados) comparada com a de cima
-  const idsTodos = idsDe();
-  const ids = mun ? [mun.id_municipio] : uf ? idsUf : idsTodos;
-  const total = totalDe(ids);
-  const referencia = mun ? { nome: `da média de ${NOME_UF[uf!]}`, rotulo: `Média de ${NOME_UF[uf!]}`, t: totalDe(idsUf) }
-    : uf ? { nome: "dos seis estados juntos", rotulo: "Seis estados juntos", t: totalDe(idsTodos) } : null;
-  const comparacao = referencia && total.aptos > 0 ? compararComReferencia(total.taxa, referencia.t.taxa) : null;
-  const composicao = composicaoEleitorado(total);
-  const nomeUnidade = mun ? nomeMun.get(mun.id_municipio)! : uf ? NOME_UF[uf] : "Os seis estados";
-  const serie = serieAbstencao(participacao, new Set(ids));
-  const maiorSerie = Math.max(...serie.map((s) => s.taxa));
-  const universo = uf ? idsUf : idsTodos;   // com quem a unidade é comparada nos indicadores e na dispersão
-  const valorInd = (chave: string) => (mun ? indicadores.get(mun.id_municipio)?.[chave] ?? null : mediaPonderada(ids, indicadores, chave));
-  const pontos = universo.flatMap((id) => {
-    const x = indicadores.get(id)?.[ind], y = taxaDe(doAno.get(id));
-    return x == null || y == null ? [] : [{ id, x, y, on: id === mun?.id_municipio }];
-  });
-  const r = correlacao(pontos);
-  // réguas do Censo: a unidade entre os municípios do recorte e a média de cima (do estado, para o município; dos seis
-  // estados, para o estado), as duas ponderadas pela população
-  const refCenso = mun ? { ids: idsUf, rotulo: `Média de ${NOME_UF[uf!]}` } : uf ? { ids: idsTodos, rotulo: "Média dos seis estados" } : null;
-  const linhasCenso: LinhaIndicadorCenso[] = listaInd.map((i) => {
-    const v = valorInd(i.chave);
-    const todos = universo.flatMap((id) => indicadores.get(id)?.[i.chave] ?? []);
-    const media = refCenso ? mediaPonderada(refCenso.ids, indicadores, i.chave) : null;
-    const g = reguaIndicador(v, todos, media);
-    const f = (x: number) => formatarIndicador(i.chave, x);
-    return {
-      chave: i.chave, rotulo: i.rotulo, valor: v == null ? "—" : f(v), min: todos.length ? f(g.min) : "", max: todos.length ? f(g.max) : "", p: g.p, pMedia: g.pMedia, tracos: todos.length ? g.tracos : "",
-      descricao: `${i.rotulo}: ${nomeUnidade} ${v == null ? "sem dado" : f(v)}${media != null ? `; ${refCenso!.rotulo.toLowerCase()} ${f(media)}` : ""}; municípios de ${todos.length ? `${f(g.min)} a ${f(g.max)}` : "—"}`,
-    };
-  });
-  const ranking = idsUf.flatMap((id) => { const t = taxaDe(doAno.get(id)); return t == null ? [] : [{ id, t }]; }).sort((a, b) => b.t - a.t);
-  // ficha fixa do município escolhido: o mesmo cartão da dica do mapa, e a faixa com todos os municípios do estado
-  const fichaMun = mun ? noMapa.find((m) => m.ibge === mun.cod_ibge)?.ficha : undefined;
-  const faixa = mun ? distribuicao(ranking.map((x) => ({ id: x.id, v: x.t })), mun.id_municipio) : null;
-  // os extremos do estado em barras, na cor do quinto de cada um, cortadas pela média do estado
-  const extr = uf && !mun ? extremosAbstencao(ranking, 4, total.taxa) : null;
-  const linhaExtremo = (x: { id: number; t: number; p: number }) => ({ id: x.id, nome: nomeMun.get(x.id)!, valor: pct(x.t, 1), p: x.p, classe: `q${classe(x.t, cortes)}`, href: href({ mun: x.id }) });
-  const legendaQ = rotulosFaixas(cortes, (v) => pct(v, 0));
-  // os cortes de cada terço do cruzamento, escritos na legenda 3 × 3 (o leitor vê o que cada cor quer dizer)
-  const tercosAbst = rotulosFaixas(corte3Abst, (v) => pct(v, 0)).map((t) => t.replace("%–", "–"));
-  const tercosInd = rotulosFaixas(corte3Ind, (v) => formatarIndicador(ind, v));
-
-  // visão de legenda: a parte dos votos dada só à legenda (de todos ou de um partido), em faixas fixas por estado
-  const linhasLeg = doCargo(legendaVista, cargo);
-  const geral = anoLeg !== undefined && cicloDoAno(anoLeg) === "geral";
-  const cargoTexto = !geral ? "vereador" : cargo === "ambos" ? "deputado" : `deputado ${cargo}`;
-  const cargoTitulo = !geral ? "Vereadores" : cargo === "ambos" ? "Deputados federais e estaduais" : `Deputados ${cargo === "federal" ? "federais" : "estaduais"}`;
-  const medir = (u?: string, a = anoLeg ?? 0) => medirLegenda(linhasLeg, { ano: a, uf: u, partido });
-  const porUfLeg = ufs.map((u) => ({ uf: u, m: medir(u) }));
-  const cortesLeg = faixasFixas(Math.max(0, ...porUfLeg.map((x) => x.m.valor ?? 0)));
-  const fmtLeg = (v: number) => pct(v, Math.max((cortesLeg[0] ?? 0) < 0.02 ? 1 : 0, casasDosCortes(cortesLeg)));   // "5,8%", "24%"
-  const estadosLeg: EstadoNoMapa[] = porUfLeg.map(({ uf: u, m }) => ({
-    uf: u, classe: m.valor == null ? "sem" : `q${classe(m.valor, cortesLeg)}`, href: href({ uf: u === uf ? null : u }), sigla: u,
-    valor: m.valor == null ? "—" : fmtLeg(m.valor),
-    descricao: m.valor == null ? `${NOME_UF[u] ?? u}: sem votos de legenda${partido ? ` para o partido ${partido}` : ""} em ${anoLeg}`
-      : partido ? `${NOME_UF[u] ?? u}: ${fmtLeg(m.valor)} dos votos de legenda para ${cargoTexto} em ${anoLeg} foram para o partido ${partido}`
-      : `${NOME_UF[u] ?? u}: ${fmtLeg(m.valor)} dos votos para ${cargoTexto} em ${anoLeg} foram só na legenda`,
-  }));
-  const legendaLeg = rotulosFaixas(cortesLeg, fmtLeg).map((t) => t.replace("%–", "–"));   // "1,5–3,0%": cabe embaixo da cor
-  const algumSem = porUfLeg.some((x) => x.m.valor == null);
-  const medidaLeg = medir(uf);
-  const medidaTodos = medir();
-  const rankingLeg = anoLeg === undefined ? [] : rankingPartidos(linhasLeg, { ano: anoLeg, uf }).slice(0, 8);
-  const partidosDoAno = anoLeg === undefined ? [] : rankingPartidos(linhasLeg, { ano: anoLeg }).map((r) => r.partido);
-  const opcoesPartido = [...new Set([...partidosDoAno, ...(partido ? [partido] : [])])].sort((a, b) => a.localeCompare(b, "pt-BR")).map((x) => [x, x] as [string, string]);
-  // quem puxou quem: deputados, só com estado escolhido (com os dois cargos, mostra o federal)
-  const comCadeiras = naLegenda && !!uf && anoLeg !== undefined && ANOS_CADEIRAS.includes(anoLeg);
-  const cad = comCadeiras ? await lerAnalise("cadeiras", ["disputas", "listas", "candidatos"]) : null;
-  const dadosCad: DadosCadeiras = {
-    disputas: comoObjetos<LinhaDisputa>(cad?.disputas), listas: comoObjetos<LinhaLista>(cad?.listas), candidatos: comoObjetos<LinhaCandidato>(cad?.candidatos),
-  };
-  const disputaCad = cad && uf ? montarDisputa(dadosCad, { ano: anoLeg!, cargo: cargoDaLista(cargo), uf }) : null;
-  const puxadoresCad = disputaCad ? puxadores(disputaCad) : [];
-  const cargosCad = (["federal", "estadual"] as const).map((c) => ({ rotulo: `Dep. ${c}`, href: href({ cargo: c }), on: cargoDaLista(cargo) === cargoDaLista(c) }));
-  // trocar de visão mantém o estado; o ano vai para o mais perto que a outra visão tem
-  // camada Dinheiro: o ano e o cargo dela (2018 a 2024; a pergunta 2, 2006 a 2024); ao sair dela, a abstenção fica no mesmo ano
-  const escDinheiro = escolhaMapaDinheiro(naDinheiro ? sp : { ano: String(naLegenda ? anoLeg : naInstrucao ? anoInst : ano) });
-  // o ano da abstenção ao sair da legenda, da instrução ou do dinheiro
-  const escViesSp = naVies ? escolhaVies(sp) : null;
-  const anoBase = naLegenda && anos.includes(anoLeg!) ? anoLeg! : naInstrucao ? anoInst
-    : naDinheiro && anos.includes(escDinheiro.ano) ? escDinheiro.ano : escViesSp && anos.includes(escViesSp.ano) ? escViesSp.ano : ano;
-  const hrefAbst = naLegenda || naInstrucao || naDinheiro || naVies ? href({ ver: "abstencao", ano: anoBase }) : href({});
-  // Idade e Viés: a escolha atual (ou, vindo de outra camada, a do ano dela); o município vai pelo código do IBGE
-  const escV = escViesSp ?? escolhaVies({ ano: String(anoBase) });
-  const munV = naVies && uf ? municipios.find((m) => m.uf === uf && m.cod_ibge === um(sp.mun))?.cod_ibge : undefined;
-  const hrefV = (nova: Partial<EscolhaVies>) => `/?${paramsVies({ ...escV, ...nova }, { uf, mun: munV })}#mapa`;
-  const hrefLeg = naLegenda ? href({}) : href({ ver: "legenda", ano: anoNaLegenda(anoBase, anosLeg) ?? anoBase });
-  const hrefInst = naInstrucao ? href({}) : href({ ver: "instrucao", ano: anoNaLegenda(anoBase, [...ANOS_INSTRUCAO]) ?? anoInst });
-
-  // Comparar › Instrução: o mapa pinta a parte da população de 18 anos ou mais (Censo 2022) com o grau escolhido, em
-  // quintos dos municípios dos seis estados; a dica de cada município mostra também o grau do prefeito eleito no ano e o
-  // grau mais comum na população. O painel põe os eleitos (prefeito e vereadores) ao lado da população
-  const eleitosInst = comoObjetos<LinhaEleitosInstrucao>(q4?.eleitos);
-  const prefeitosInst = comoObjetos<LinhaPrefeito>(q4?.prefeitos);
-  const popInst = comoObjetos<LinhaPopulacaoInstrucao>(q4?.populacao);
-  const munInst = naInstrucao ? porMunicipio(popInst, prefeitosInst, { ano: anoInst, medida }) : new Map<string, MunicipioInstrucao>();
-  const taxasInst = [...munInst.values()].flatMap((m) => m.taxa ?? []);
-  const cortesInst = quantis(taxasInst, 5);
-  const [minInst, maxInst] = extremos(taxasInst);
-  const rotuloTaxa = `${medida.rotulo} na população`;
-  const reguaInst = (v: number) => ({ cores: QUINTOS, p: naRegua(v, cortesInst, minInst, maxInst) });
-  const classeInst = (v: number | null | undefined) => (v == null ? "sem" : `q${classe(v, cortesInst)}`);
-  const grauPrefeito = (p: LinhaPrefeito | null | undefined) => (!p ? "nenhum na eleição ordinária" : rotuloNivel(p.nivel) ?? "não informado");
-  const estadosInst: EstadoNoMapa[] = ufs.map((u) => {
-    const pop = perfilPopulacao(popInst, { uf: u });
-    const taxa = parteNaMedida(pop, medida);
-    const el = parteNaMedida(perfilEleitos(eleitosInst, { ano: anoInst, uf: u }), medida);
-    const pred = rotuloNivel(predominante(pop));
-    const nome = NOME_UF[u] ?? u;
-    return {
-      uf: u, classe: classeInst(taxa), href: href({ uf: u === uf ? null : u }), sigla: u, valor: taxa == null ? "—" : pct(taxa, 0),
-      descricao: taxa == null ? `${nome}: sem dado do Censo 2022` : `${nome}: ${pct(taxa, 1)} da população de 18 anos ou mais ${medida.tem}${el != null ? `; entre os eleitos em ${anoInst}, ${pct(el, 1)}` : ""}`,
-      ficha: {
-        titulo: nome, sub: `${anoInst} · prefeitos e vereadores eleitos`,
-        medidas: taxa == null ? [] : [
-          { rotulo: rotuloTaxa, valor: pct(taxa, 1), ...reguaInst(taxa) },
-          ...(el != null ? [{ rotulo: `${medida.rotulo} nos eleitos`, valor: pct(el, 1) }] : []),
-          ...(pred ? [{ rotulo: "Mais comum na população", valor: pred }] : []),
-        ],
-      },
-    };
-  });
-  const noMapaInst: MunicipioNoMapa[] = !naInstrucao || !uf || !caixa ? [] : municipios.filter((m) => m.uf === uf && CENTRO_MUNICIPIO[m.cod_ibge]).map((m) => {
-    const d = munInst.get(m.cod_ibge);
-    const nome = nomeMun.get(m.id_municipio)!;
-    const pred = rotuloNivel(d?.predominante);
-    const atraso = (CENTRO_MUNICIPIO[m.cod_ibge][0] - caixa[0]) / (caixa[2] - caixa[0]);
-    const ficha: FichaDica = d?.taxa == null ? { titulo: nome, sub: `${NOME_UF[uf]} · sem dado do Censo 2022`, medidas: [] } : {
-      titulo: nome, sub: `${NOME_UF[uf]} · ${anoInst}`,
-      medidas: [
-        { rotulo: rotuloTaxa, valor: pct(d.taxa, 1), ...reguaInst(d.taxa) },
-        { rotulo: "Prefeito eleito", valor: d.prefeito ? rotuloNivel(d.prefeito.nivel) ?? "não informado" : "—" },
-        { rotulo: "Mais comum na população", valor: pred ?? "—" },
-      ],
-    };
-    const dica = d?.taxa == null ? `${nome}: sem dado do Censo 2022`
-      : `${nome}: ${pct(d.taxa, 1)} da população de 18 anos ou mais ${medida.tem}; prefeito eleito em ${anoInst}: ${grauPrefeito(d.prefeito).toLowerCase()}; mais comum na população: ${(pred ?? "—").toLowerCase()}`;
-    return { ibge: m.cod_ibge, classe: classeInst(d?.taxa), href: href({ mun: m.id_municipio === mun?.id_municipio ? null : m.id_municipio }), dica, atraso: Math.round(atraso * 100) / 100, ficha };
-  });
-  const legendaInst = rotulosFaixas(cortesInst, (v) => pct(v, 0)).map((t) => t.replace("%–", "–"));   // "12–15%": cabe embaixo da cor
-  const algumSemInst = noMapaInst.some((x) => x.classe === "sem");
-  const lugarInst = { uf, ibge: mun?.cod_ibge };
-  const popUnidade = perfilPopulacao(popInst, lugarInst);
-  const eleitosUnidade = perfilEleitos(eleitosInst, { ano: anoInst, ...lugarInst });
-  const taxaUnidade = parteNaMedida(popUnidade, medida);
-  const taxaEleitos = parteNaMedida(eleitosUnidade, medida);
-  const predUnidade = rotuloNivel(predominante(popUnidade));
-  // detalhes do município: o prefeito e os vereadores eleitos, com foto e grau (null = a API não respondeu)
-  const eleitosMun = naInstrucao && mun ? await apiGetOpcional<EleitoInstrucao[]>(`/municipios/ibge/${mun.cod_ibge}/eleitos?ano=${anoInst}`) : null;
-  const { prefeito: prefeitoMun, vereadores: vereadoresMun } = separarEleitos(eleitosMun ?? []);
-  const vereadoresNaMedida = contarNaMedida(vereadoresMun, medida);
-  const linhasInst = naInstrucao ? linhasNiveis(eleitosInst, popInst, { ano: anoInst, ...lugarInst }) : [];
-
-  // a análise de voto de legenda (pergunta 5) no relatório embaixo do mapa: série por partido e comparação de ciclos,
-  // no estado e no partido escolhidos no mapa
-  const linhasSerie = filtrar(legendaVista, { uf });
-  const escolhidosSerie = partido ? [partido] : sugestoes(linhasSerie, [], 3);
-  const seriesLeg = serieLegenda(linhasSerie, escolhidosSerie);
-  const resumoLeg = resumoSerie(seriesLeg);
-  const cortesSerie = Object.fromEntries(escolhidosSerie.map((p) => [p, cortesTom(p, eventosLeg, juntar)]));
-  const comparacaoLeg = anoLeg === undefined ? null : compararCiclos(linhasSerie, { ciclo: cicloDoAno(anoLeg), cargo, ordem: "soma" }, linhagem);
-
-  // visão candidato: cand e campanha validados contra os dados da API; inválidos (ou API fora) voltam à busca
-  const idCand = naCandidato && /^\d+$/.test(um(sp.cand) ?? "") ? Number(um(sp.cand)) : undefined;
-  const candidaturasMapa = idCand ? (await apiGetOpcional<CandidaturaMapa[]>(`/candidatos/${idCand}/mapa`)) ?? [] : [];
-  const { padrao: campanhaPadrao, lista: campanhas } = candidaturasDe(candidaturasMapa, idCand ?? 0);
-  const campanha = campanhas.find((c) => String(c.id_candidatura) === um(sp.campanha)) ?? campanhaPadrao;
-  const votosCand = campanha && abrangencia(campanha.cargo) !== "fora"
-    ? noMapaEstatico((await apiGetOpcional<VotoMunicipio[]>(`/candidaturas/${campanha.id_candidatura}/votos-municipio`)) ?? [], municipios) : [];
-  const turnosCand = turnosDe(votosCand);
-  const turnoCand = turnosCand.includes(Number(um(sp.turno))) ? Number(um(sp.turno)) : 1;
-  const alcanceCand = campanha ? abrangencia(campanha.cargo) : "fora";
-  // sem candidato, o estado clicado no mapa dá zoom nele e filtra a busca do menu (?uf=)
-  const ufBusca = naCandidato && !campanha ? uf : undefined;
-  const ufCand = alcanceCand === "uf" || alcanceCand === "municipio" ? campanha!.uf : alcanceCand === "seis" ? uf : ufBusca;
-  const munCand = ufCand ? votosCand.find((v) => v.uf === ufCand && String(v.id_municipio) === um(sp.mun))?.id_municipio : undefined;
-
-  const hrefCand = "/?ver=candidato#mapa";   // como as camadas: <a data-mapa>, que o MapaVivo navega sem recarregar
-
-  // submenu do mapa: abas Candidato e Camadas; a abstenção é o mapa base, e as camadas vêm por cima dela
-  // a cidade da camada Dinheiro vai pelo código do IBGE (igual no mapa estático e na API)
-  const munDinheiro = naDinheiro && uf ? municipios.find((m) => m.uf === uf && m.cod_ibge === um(sp.mun))?.cod_ibge : undefined;
-  const escolhaDin = { ...escDinheiro, uf, mun: munDinheiro };
-  const paramsSem = (...fora: ("uf" | "mun" | "porte")[]) =>
-    Object.fromEntries(new URL(hrefMapaDinheiro(escolhaDin, Object.fromEntries(fora.map((k) => [k, null]))), "http://x").searchParams);
-  const comparativo = situacaoComparativo({ ano: anoBase, anosPorCenso: ANOS_POR_CENSO, uf });
-  const censoBase = censoDoAno(anoBase) ?? 2010;
-  const indBase = indicadorNoCenso(indPedido, censoBase);
-  const comparativoLigado = ver === "abstencao" && pediuCruzar;
-  const camadas = (
-    <CamadasMapa
-      modo={naLegenda ? "legenda" : naDinheiro ? "dinheiro" : "comparar"}
-      hrefs={{
-        legenda: hrefLeg,
-        comparar: href({ ver: "abstencao", ano: anoBase, cor: null }),   // a sub-aba Abstenção, sem indicador: a abstenção sozinha
-        dinheiro: hrefMapaDinheiro({ ...escDinheiro, uf }),
-      }}
-      comparar={{
-        sub: naInstrucao ? "instrucao" : subVies ?? "abstencao",
-        hrefs: { abstencao: href({ ver: "abstencao", ano: anoBase, cor: null }), instrucao: hrefInst, idade: hrefV({ sub: "idade" }), vies: hrefV({ sub: "vies" }) },
-      }}
-      vies={naVies ? {
-        cargos: cargosVies(escV.ano).map((c) => ({ rotulo: c.rotulo, href: hrefV({ cargo: c.chave }), on: c.chave === escV.cargo })),
-        medidas: MEDIDAS_IDADE.map((m) => ({ rotulo: m.rotulo, href: hrefV({ med: m.chave }), on: m.chave === escV.med })),
-        fontes: ANOS_CENSO_IDADE.includes(escV.ano) ? [
-          { rotulo: "Eleitorado (TSE)", href: hrefV({ fonte: "eleitorado" }), on: escV.fonte === "eleitorado" },
-          { rotulo: "Censo 2022", href: hrefV({ fonte: "censo" }), on: escV.fonte === "censo" },
-        ] : undefined,
-      } : undefined}
-      instrucao={{
-        anos: new Intl.ListFormat("pt-BR").format(ANOS_INSTRUCAO.map(String)),
-        medidas: MEDIDAS.map((m) => ({ chave: m.chave, rotulo: m.rotulo, href: href({ med: m.chave }), on: m.chave === medida.chave })),
-      }}
-      dinheiro={{
-        cargos: cargosDoAno(escDinheiro.ano).map((c) => ({ rotulo: c, href: hrefMapaDinheiro(escolhaDin, { cargo: c }), on: naDinheiro && c === escDinheiro.cargo })),
-        pintar: PINTAR.map((p) => ({ rotulo: p.rotulo, href: hrefMapaDinheiro(escolhaDin, { pintar: p.chave }), on: naDinheiro && p.chave === escDinheiro.pintar })),
-        estado: { opcoes: ufs.map((u) => [u, NOME_UF[u] ?? u] as [string, string]), atual: uf, params: paramsSem("uf", "mun") },
-        cidade: naDinheiro && ehMunicipal(escDinheiro.ano) ? {
-          opcoes: opcoesMunicipio(municipios.map((m) => ({ cod_ibge: m.cod_ibge, uf: m.uf, nome: nomeMun.get(m.id_municipio)! })), uf),
-          atual: munDinheiro, params: paramsSem("mun"),
-        } : undefined,
-        porte: naDinheiro && ehMunicipal(escDinheiro.ano) && escDinheiro.pintar !== "voto" ? { opcoes: PORTES.map((p) => [p.chave, p.rotulo] as [string, string]), atual: escDinheiro.porte, params: paramsSem("porte") } : undefined,
-      }}
-      legenda={{
-        anos: anosLeg.length ? `${anosLeg[0]} a ${anosLeg[anosLeg.length - 1]}` : "sem dados",
-        cargos: naLegenda && geral ? CARGOS.map((c) => ({ rotulo: ROTULO_CARGO[c], href: href({ cargo: c }), on: c === cargo })) : [],
-        juntar: naLegenda ? { on: juntar, href: href({ juntar: !juntar }) } : undefined,
-        partido: naLegenda ? { opcoes: opcoesPartido, atual: partido, params: Object.fromEntries(params({ p: null })) } : undefined,
-      }}
-      comparativos={{
-        disponivel: comparativo.disponivel, motivo: comparativo.motivo,
-        censo: censoDoAno(anoBase),
-        itens: indicadoresDoCenso(censoBase).map((i) => {
-          const on = comparativoLigado && i.chave === indBase;
-          // clicar de novo no escolhido desmarca: volta à abstenção sozinha
-          return { chave: i.chave, rotulo: i.rotulo, on, href: href(on ? { ver: "abstencao", ano: anoBase, cor: null } : { ver: "abstencao", ano: anoBase, ind: i.chave, cor: "cruzar" }) };
-        }),
-        anos: ANOS_CENSO.map((a) => ({ ano: a, href: href({ ver: "abstencao", ano: a }) })),
-      }}
-    />
-  );
-  const submenu = (
-    <SubmenuMapa
-      resumo={ufBusca ? `Busca só em ${NOME_UF[ufBusca]}` : resumoCamadas({ ver, partido, comparativo: comparativoLigado ? infoInd.rotulo : undefined, instrucao: medida.rotulo, dinheiro: naDinheiro ? PINTAR.find((x) => x.chave === escDinheiro.pintar)!.rotulo : undefined })}
-      aba={naCandidato ? "candidato" : "camadas"} hrefCandidato={hrefCand} hrefCamadas={hrefAbst}
-    >
-      {naCandidato ? (
-        <div className="aba-candidato">
-          {ufBusca && (
-            <p className="filtro-uf">
-              <span>Só quem disputou em <b>{NOME_UF[ufBusca]}</b></span>
-              <a href={hrefCand} data-mapa="" aria-label={`Tirar o filtro de ${NOME_UF[ufBusca]} e voltar aos seis estados`}><Icone nome="fechar" /></a>
-            </p>
-          )}
-          <BuscaCandidatoMapa uf={ufBusca} rotulo={ufBusca ? `Buscar candidato de ${NOME_UF[ufBusca]}` : undefined} />
-          {ufBusca && <p className="rotulo">Busque pelo nome de quem disputou em {NOME_UF[ufBusca]}.</p>}
-        </div>
-      ) : camadas}
-    </SubmenuMapa>
-  );
-
-  // o mapa do palco, repetido pequeno no mini-mapa que acompanha a rolagem
-  const destaqueMun = mun && centro ? { ibge: mun.cod_ibge, nome: nomeMun.get(mun.id_municipio)!, x: centro[0], y: centro[1] } : undefined;
-  const mapaPalco = naLegenda ? (
-    <MapaAbstencao
-      titulo={`Voto de legenda${partido ? ` do partido ${partido}` : ""} em ${anoLeg} nos seis estados`}
-      camera={camera} estados={estadosLeg} uf={uf} zoom={false} municipios={[]}
-    />
-  ) : naInstrucao ? (
-    <MapaAbstencao
-      titulo={`${medida.rotulo} na população de 18 anos ou mais, ${uf ? `municípios de ${NOME_UF[uf]}` : "nos seis estados"}`}
-      camera={camera} estados={estadosInst} uf={uf} municipios={noMapaInst} destaque={destaqueMun}
-    />
-  ) : (
-    <MapaAbstencao
-      titulo={uf ? `Municípios de ${NOME_UF[uf]}: abstenção em ${ano}` : `Abstenção em ${ano} nos seis estados`}
-      camera={camera} estados={estados} uf={uf} municipios={noMapa}
-      destaque={destaqueMun}
-    />
-  );
-  // o mini-mapa vai ao município escolhido: centro dele na tela do mapa, ampliado 3 ×
-  const focoMini = mun && centro && caixa ? centrarLupa({ x: camera.x + centro[0] * camera.k, y: camera.y + centro[1] * camera.k }, 3) : undefined;
-
-  const blocoDispersao = (
-    <div className="bloco noite s8 bloco-dispersao">
-      <div>
-        <h3>Abstenção × {infoInd.rotulo}</h3>
-        {pontos.length >= 3 ? (
-          <>
-            <p className="r-texto">{r != null && lerCorrelacao(r, /^[A-Z]{2}/.test(infoInd.rotulo) ? infoInd.rotulo : infoInd.rotulo[0].toLowerCase() + infoInd.rotulo.slice(1))}{r != null && <small> (r = {r.toLocaleString("pt-BR", { maximumFractionDigits: 2, minimumFractionDigits: 2 })})</small>}</p>
-            <p className="muted pequeno">Cada ponto é um município {uf ? `de ${NOME_UF[uf]}` : "dos seis estados"}{mun ? "; o círculo grande é o escolhido" : ""}. Correlação não é causa.</p>
-          </>
-        ) : <p>Poucos municípios com os dois dados.</p>}
+/**
+ * Uma seção-vitrine: a pergunta, a manchete com o número em destaque e o selo da fonte, o gráfico, no máximo uma frase de
+ * contexto e o link para a análise completa. Com mais de um recorte, um único controle (cargo ou ano) troca os quatro juntos.
+ */
+function Secao({ id, titulo, fonte, variante = "secao--esq", recortes, controle, acao }: {
+  id: IdSecao; titulo: string; fonte: string; variante?: string; recortes: (Recorte | null | false | undefined)[];
+  /** o controle único da seção; sem ele (ou com um recorte só), a seção não tem controle */
+  controle?: { legenda: string; variante?: "pilulas" | "regua"; inicial?: number };
+  /** o link quando a API não respondeu */
+  acao: { rotulo: string; href: string };
+}) {
+  const validos = recortes.filter((r): r is Recorte => !!r && !!r.manchete);
+  const contexto = METODOLOGIA[METODO[id]].contexto;
+  const vitrine = (r: Recorte) => (
+    <>
+      <p className="ini-resposta vt-manchete" data-revelar="">
+        {r.manchete?.map((t, i) => (t.destaque ? <strong key={i}>{t.texto}</strong> : <span key={i}>{t.texto}</span>))}
+        {" "}<span className="etiqueta-fonte">{fonte}</span>
+      </p>
+      <div className="vt-grafico" data-revelar="">{r.grafico}</div>
+      <div className="vt-pe" data-revelar="">
+        {contexto && <p className="vt-contexto">{contexto}</p>}
+        {r.ressalva && (
+          <details className="vt-calculo">
+            <summary>Como calculamos</summary>
+            <p>{r.ressalva} <Link href="/sobre">Ver a metodologia</Link></p>
+          </details>
+        )}
+        <Link className="secao-acao" href={r.acao.href}>{r.acao.rotulo}<Icone nome="seta" /></Link>
       </div>
-      {pontos.length >= 3 && (
-        <Dispersao
-          pontos={pontos} tendencia={tendencia(pontos)} rotuloX={infoInd.rotulo}
-          formatoX={(v) => formatarIndicador(ind, v)}
-          descricao={`Cada ponto é um município ${uf ? `de ${NOME_UF[uf]}` : "dos seis estados"}: ${infoInd.rotulo} no Censo ${censoUsado} no eixo horizontal, abstenção em ${ano} no vertical.${r != null ? ` Correlação ${r.toFixed(2)}.` : ""}`}
+    </>
+  );
+  return (
+    <section id={id} className={`secao ${variante}`} aria-labelledby={`h-${id}`}>
+      <h2 id={`h-${id}`} data-revelar=""><span className="tecla-cap" aria-hidden="true">{TECLA[id]}</span>{titulo}</h2>
+      {validos.length === 0 ? (
+        <div className="vt-pe">
+          <p className="secao-aviso">A API de dados não respondeu agora, então esta resposta não pôde ser calculada. A tela completa abre normalmente quando ela voltar.</p>
+          <Link className="secao-acao" href={acao.href}>{acao.rotulo}<Icone nome="seta" /></Link>
+        </div>
+      ) : validos.length === 1 || !controle ? (
+        vitrine(validos[0])
+      ) : (
+        <Abas
+          grade nome={`r-${id}`} legenda={controle.legenda} variante={controle.variante ?? "pilulas"}
+          inicial={Math.min(controle.inicial ?? 0, validos.length - 1)}
+          itens={validos.map((r) => ({ rotulo: r.rotulo, conteudo: vitrine(r) }))}
         />
       )}
-    </div>
+    </section>
   );
-  const blocoExtremos = extr && extr.mais.length > 0 ? (
-    <div className="bloco noite s8">
-      <h3>Onde mais e menos se faltou</h3>
-      <p className="muted pequeno">Abstenção em {ano} nos municípios de {NOME_UF[uf!]}; as barras vão de zero ao maior valor, na cor de cada um no mapa. Clique para ver o município.</p>
-      <ExtremosAbstencao
-        mais={extr.mais.map(linhaExtremo)} menos={extr.menos.map(linhaExtremo)}
-        media={{ p: extr.pMedia, rotulo: `Média de ${NOME_UF[uf!]}, ${pct(total.taxa, 1)}` }}
-        descricao={`Municípios de ${NOME_UF[uf!]} com mais e menos abstenção em ${ano}`}
+}
+
+export default async function Inicio() {
+  const [dados, q1, q2, q8, q9, q5, leg, q10, q4, eleitorado, vies, mun] = await Promise.all([
+    lerEstatico("mapa"),
+    lerAnalise("q1", ["custo"]),
+    lerAnalise("q2", ["pat_decis", "pat_posicoes"]),
+    lerAnalise("q8", ["sucesso"]),
+    lerAnalise("q9", ["geral"]),
+    lerAnalise("q5", ["legenda"]),
+    lerAnalise("legislativo", ["cadeiras", "sem_resultado"]),
+    lerAnalise("q10", ["permanencia"]),
+    lerAnalise("q4", ["eleitos", "populacao"]),
+    lerAnalise("vies", ["eleitorado"]),   // uma tabela por pedido: cada resposta fica abaixo de 2 MB (cache do Next)
+    lerAnalise("vies", ["vies"]),
+    lerAnalise("municipios", ["resumo"]),   // P1: o custo de prefeito e vereador por porte da cidade
+  ]);
+
+  // ---------- abertura e P3: abstenção (mapa.json) ----------
+  const municipios = comoObjetos<LinhaMunicipio>(dados?.municipios);
+  const participacao = comoObjetos<LinhaParticipacao>(dados?.participacao);
+  const serieAbst = serieAbstencaoSeis(participacao);
+  const abst = resumoAbstencao(serieAbst);
+  const relevo = abst ? quintosDoAno(participacao, municipios, abst.ultimo.ano) : [];
+
+  // ---------- P1: custo da cadeira (um controle: o cargo; cada um no último ano com os seis estados) ----------
+  const custo = comoObjetos<LinhaCusto>(q1?.custo);
+  const resumoMun = comoObjetos<LinhaResumo>(mun?.resumo);
+  const anoMun = ultimoAnoCompleto(resumoMun, UFS_PROJETO);
+  const anoDep = ultimoAnoCompleto(custo, UFS_PROJETO, "Deputado federal");
+  const portes = (cargo: "Prefeito" | "Vereador") => (anoMun !== null ? custoPorPorte(resumoMun, anoMun, cargo) : []);
+  const estadosDep = anoDep !== null ? custoPorEstado(custo, participacao, municipios, anoDep, "Deputado federal") : [];
+  const graficoPortes = (cargo: string, ano: number, faixas: CustoPorte[]) => (
+    <figure className="grafico">
+      <DoisPaineis
+        titulos={["Gasto por vaga", "Gasto por eleitor"]}
+        linhas={faixas.map((f) => ({
+          chave: f.chave, rotulo: f.rotulo.replace(" eleitores", ""), sub: `${inteiro(f.cidades)} cidades`,
+          a: f.porVaga, aTexto: reais(f.porVaga), b: f.porEleitor, bTexto: porEleitor(f.porEleitor), faixa: [f.p10, f.p90],
+        }))}
+        descricao={`${cargo}, ${ano}, cidades agrupadas pelo eleitorado. ${faixas.map((f) => `${f.rotulo}: ${reais(f.porVaga)} por vaga e ${porEleitor(f.porEleitor)} por eleitor`).join("; ")}.`}
       />
-    </div>
-  ) : null;
-  const blocoFicha = mun && fichaMun ? (
-    <div className="bloco noite s8 ficha-mun">
-      <CartaoDica ficha={fichaMun} texto="" titulo="h3" />
-      {faixa?.p != null && faixa.ordem != null && (
-        <div className="ficha-mun-faixa">
-          <p><b>{faixa.ordem}º</b> maior abstenção entre os {faixa.total} municípios de {NOME_UF[uf!]}</p>
-          <FaixaMunicipios
-            pontos={faixa.pontos} p={faixa.p}
-            pontas={[`menor ${pct(ranking[ranking.length - 1].t, 1)}`, `maior ${pct(ranking[0].t, 1)}`]}
-            descricao={`${nomeUnidade} tem a ${faixa.ordem}ª maior abstenção entre os ${faixa.total} municípios de ${NOME_UF[uf!]} em ${ano}`}
+      <p className="dp-nota"><span className="dp-n-marca">cidade típica do grupo</span><span className="dp-n-faixa">onde fica a maioria das cidades</span></p>
+    </figure>
+  );
+  const recPref = (() => {
+    const f = portes("Prefeito"), c = contrastePortes(f);
+    if (anoMun === null || !c) return null;
+    return {
+      rotulo: `Prefeito ${anoMun}`,
+      manchete: manchete("p1", "prefeito", { ano: anoMun, maior: c.maior.rotulo, menor: c.menor.rotulo, vezes: Math.round(c.vezesVaga), vagaMaior: reais(c.maior.porVaga), vagaMenor: reais(c.menor.porVaga) }),
+      grafico: graficoPortes("Prefeito", anoMun, f),
+      acao: { rotulo: "Ver o custo no mapa", href: hrefMapaDinheiro({ ano: anoMun, cargo: "Prefeito" }) },
+    };
+  })();
+  const recVer = (() => {
+    const f = portes("Vereador"), c = contrastePortes(f);
+    if (anoMun === null || !c) return null;
+    return {
+      rotulo: `Vereador ${anoMun}`,
+      manchete: manchete("p1", "vereador", { ano: anoMun, maior: c.maior.rotulo, menor: c.menor.rotulo, eleitorMaior: porEleitor(c.maior.porEleitor), eleitorMenor: porEleitor(c.menor.porEleitor) }),
+      grafico: graficoPortes("Vereador", anoMun, f),
+      acao: { rotulo: "Ver o custo no mapa", href: hrefMapaDinheiro({ ano: anoMun, cargo: "Vereador" }) },
+    };
+  })();
+  const recDep = (() => {
+    if (anoDep === null || estadosDep.length < 2) return null;
+    const min = estadosDep.reduce((m, e) => (e.porEleitor < m.porEleitor ? e : m)), max = estadosDep.reduce((m, e) => (e.porEleitor > m.porEleitor ? e : m));
+    return {
+      rotulo: `Deputado federal ${anoDep}`,
+      manchete: manchete("p1", "deputado", { ano: anoDep, eleitorMin: porEleitor(min.porEleitor), ufMin: NOME_UF[min.uf] ?? min.uf, eleitorMax: porEleitor(max.porEleitor), ufMax: NOME_UF[max.uf] ?? max.uf }),
+      grafico: (
+        <figure className="grafico">
+          <DoisPaineis
+            titulos={["Gasto por vaga", "Gasto por eleitor"]}
+            linhas={estadosDep.map((e) => ({ chave: e.uf, rotulo: NOME_UF[e.uf] ?? e.uf, a: e.porVaga, aTexto: reais(e.porVaga), b: e.porEleitor, bTexto: porEleitor(e.porEleitor) }))}
+            descricao={`Deputado federal, ${anoDep}, por estado: ${estadosDep.map((e) => `${NOME_UF[e.uf] ?? e.uf}, ${reais(e.porVaga)} por vaga e ${porEleitor(e.porEleitor)} por eleitor`).join("; ")}.`}
           />
-        </div>
-      )}
-    </div>
-  ) : null;
-  const recorte = `${resumoCamadas({ ver, partido, comparativo: comparativoLigado ? infoInd.rotulo : undefined, instrucao: medida.rotulo, dinheiro: naDinheiro ? PINTAR.find((x) => x.chave === escDinheiro.pintar)!.rotulo : undefined })} · ${naLegenda ? (uf ?? "seis estados") : mun ? nomeMun.get(mun.id_municipio) : uf ?? "seis estados"} · ${naLegenda ? anoLeg : naInstrucao ? anoInst : ano}`;
+        </figure>
+      ),
+      acao: { rotulo: "Ver o custo no mapa", href: hrefMapaDinheiro({ ano: anoDep, cargo: "Deputado federal" }) },
+    };
+  })();
+
+  // ---------- P2: patrimônio (um controle: o cargo; cada um no último ano com os seis estados) ----------
+  // cargos com muitas vagas: dez grupos de patrimônio dentro de cada disputa; prefeito (um eleito): a posição na disputa
+  const decis = comoObjetos<LinhaDecil>(q2?.pat_decis);
+  const posicoes = comoObjetos<LinhaPosicao>(q2?.pat_posicoes);
+  const recsPat = (["Deputado federal", "Deputado estadual", "Vereador", "Prefeito"] as const).map((cargo) => {
+    const m = cargo === "Prefeito";
+    const ano = ultimoAnoCompleto(m ? posicoes : decis, UFS_PROJETO, cargo);
+    if (ano === null) return null;
+    const todos = m ? vitoriasPorPosicao(posicoes, ano, cargo) : escadaPatrimonio(decis, ano, cargo);
+    const sem = m ? vitoriasPorPosicao(posicoes, ano, cargo, true) : escadaPatrimonio(decis, ano, cargo, true);
+    if (todos.degraus.length !== (m ? 4 : 10)) return null;
+    const ordem = m ? [4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const rotulo = (n: number) => (m ? ({ 4: "4º ou abaixo", 3: "3º", 2: "2º", 1: "o mais rico" } as Record<number, string>)[n] : `${n}º`);
+    const recorteTxt = m ? "só disputas sem prefeito tentando a reeleição" : "sem quem já tinha o cargo";
+    const colunas: ColunaEscada[] = [
+      ...ordem.flatMap((n) => {
+        const d = degrauDe(todos.degraus, n);
+        return d ? [{ chave: String(n), rotulo: rotulo(n), taxa: d.taxa, recorte: degrauDe(sem.degraus, n)?.taxa ?? null, ponta: n === ordem[0] ? "base" as const : n === ordem[ordem.length - 1] ? "topo" as const : undefined }] : [];
+      }),
+      ...(todos.semBens ? [{ chave: "0", rotulo: "sem bens", taxa: todos.semBens.taxa, recorte: sem.semBens?.taxa ?? null, aParte: true }] : []),
+    ];
+    const topo = degrauDe(todos.degraus, m ? 1 : 10), base = degrauDe(todos.degraus, m ? 4 : 1);
+    return {
+      rotulo: cargo,
+      manchete: manchete("p2", m ? "prefeito" : "decimos", { cargo: cargo.toLowerCase(), ano, topo: topo && deCada100(topo.taxa), base: base && deCada100(base.taxa) }),
+      grafico: (
+        <figure className="grafico">
+          <figcaption className="pat-titulo">{m ? `Vitórias em cada 100 candidatos a prefeito em ${ano}, pela posição no patrimônio entre os rivais` : `Eleitos em cada 100 candidatos a ${cargo.toLowerCase()} em ${ano}, por grupo de patrimônio`}</figcaption>
+          <Escada colunas={colunas} eixo={["declarou menos bens", "declarou mais bens"]} marca={recorteTxt}
+            descricao={`${cargo}, ${ano}: ${m ? "vitórias" : "eleitos"} em cada 100 candidatos. ${colunas.map((k) => `${k.rotulo}: ${deCada100(k.taxa)}${k.recorte != null ? ` (${recorteTxt}: ${deCada100(k.recorte)})` : ""}`).join("; ")}.`} />
+        </figure>
+      ),
+      acao: { rotulo: "Ver o patrimônio no mapa", href: hrefMapaDinheiro({ ano, cargo, pintar: "voto" }) },
+    };
+  });
+
+  // ---------- P8: dinheiro público (um controle: a eleição; começa na mais nova com os seis estados) ----------
+  const sucesso = comoObjetos<LinhaSucessoQ8>(q8?.sucesso);
+  const depFed = sucesso.filter((l) => l.cargo === "Deputado federal");
+  const anosSuc = [...new Set(depFed.map((l) => l.ano))].sort((a, b) => a - b)
+    .filter((ano) => sucessoPorFaixa(sucesso, ano, "Deputado federal").some((f) => f.faixa === 4));
+  const anoSucCompleto = ultimoAnoCompleto(depFed, UFS_PROJETO);
+  const recsPublico = anosSuc.map((ano) => {
+    const faixas = sucessoPorFaixa(sucesso, ano, "Deputado federal");
+    const topo = faixas.find((f) => f.faixa === 4), fora = maiorForaDoTopo(faixas);
+    const sem = faltando(UFS_PROJETO, depFed.filter((l) => l.ano === ano).map((l) => ({ uf: l.uf ?? "" })));
+    const n1 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return {
+      rotulo: String(ano),
+      manchete: manchete("p8", "padrao", { ano, topo: topo && n1(topo.taxa * 100), fora: fora !== null ? n1(fora * 100) : null }),   // uma casa, como o gráfico
+      grafico: (
+        <figure className="grafico">
+          <ColunasTaxa
+            itens={faixas.map((f) => ({
+              chave: String(f.faixa), taxa: f.taxa, destaque: f.faixa === 4, tracejado: f.faixa === 0,
+              rotulo: f.faixa === 0 ? "não recebeu" : f.faixa === 4 ? "o quarto que mais recebeu" : `${f.faixa}º quarto`,
+            }))}
+            eixo={["recebeu menos", "recebeu mais"]}
+            descricao={`Deputado federal, ${ano}: eleitos em cada 100 candidatos, por quanto dinheiro público receberam. ${faixas.map((f) => `${f.faixa === 0 ? "Não recebeu" : `${f.faixa}º quarto`}: ${n1(f.taxa * 100)}`).join("; ")}.`}
+          />
+          <figcaption className="nota">Eleitos em cada 100 candidatos do grupo.</figcaption>
+        </figure>
+      ),
+      acao: { rotulo: "Ver o dinheiro público no mapa", href: hrefMapaDinheiro({ ano, cargo: "Deputado federal", pintar: "publico" }) },
+      ressalva: sem.length ? `Sem prestação de contas de ${ano} na base: ${nomes(sem)}. A conta usa os outros ${UFS_PROJETO.length - sem.length} estados.` : undefined,
+    };
+  });
+
+  // ---------- P9: propaganda (um controle: o cargo; cada um no último ano com os seis estados) ----------
+  const geral = comoObjetos<LinhaPropaganda>(q9?.geral);
+  const recsProp = (["Vereador", "Prefeito", "Deputado federal", "Presidente"] as const).map((cargo) => {
+    const ano = ultimoAnoCompleto(geral, UFS_PROJETO, cargo);
+    const partes = ano !== null ? propagandaDe100(geral, ano, cargo) : null;
+    if (ano === null || !partes) return null;
+    // o destaque vai para o tipo que levou mais (internet, para presidente; impresso e de rua, para vereador)
+    const [a, b, c] = propagandaEmOrdem(partes);
+    return {
+      rotulo: `${cargo} ${ano}`,
+      manchete: manchete("p9", "padrao", { cargo: cargo.toLowerCase(), ano, v1: a?.de100, t1: a && PROPAGANDA_NA_FRASE[a.tipo], v2: b?.de100, t2: b && PROPAGANDA_NA_FRASE[b.tipo], v3: c?.de100, t3: c && PROPAGANDA_NA_FRASE[c.tipo] }),
+      grafico: (
+        <figure className="grafico">
+          <GradeTipos partes={partes} descricao={`De cada R$ 100 gastos pelas campanhas a ${cargo.toLowerCase()} em ${ano}: ${partes.map((x) => `R$ ${x.de100} em ${x.tipo === "resto" ? "outros gastos" : x.tipo === "fisica" ? "propaganda impressa e de rua" : x.tipo === "digital" ? "internet" : "rádio, TV e vídeo"}`).join("; ")}.`} />
+        </figure>
+      ),
+      acao: { rotulo: "Ver a propaganda no mapa", href: hrefMapaDinheiro({ ano, cargo, pintar: "propaganda" }) },
+    };
+  });
+
+  // ---------- P5: legenda ----------
+  const legenda = legendaPorAno(comoObjetos<LinhaLegenda>(q5?.legenda));
+  const legGeral = legenda.filter((l) => !l.municipal), legMun = legenda.filter((l) => l.municipal);
+  const leg0 = legGeral[0], legN = legGeral[legGeral.length - 1];
+
+  // ---------- Plenário: os estreantes ao longo das eleições ----------
+  const cadeiras = comoObjetos<LinhaCadeira>(leg?.cadeiras);
+  const semRes = comoObjetos<LinhaSemResultado>(leg?.sem_resultado);
+  const estCamara = estreantesPorAno(cadeiras, "camara"), estAssembleia = estreantesPorAno(cadeiras, "assembleia");
+  const est0 = estCamara[0], estN = estCamara[estCamara.length - 1];
+  const faltamPlen = estN && ANOS_LEGISLATIVO.includes(estN.ano) ? semResultado(semRes, estN.ano, { casa: "camara" }) : [];
+
+  // ---------- P10: carreira ----------
+  const turma = 2000;
+  const carreira = curvaCarreira(comoObjetos<LinhaPermanencia>(q10?.permanencia), turma);
+  const c10 = pontoEm(carreira.eleitos, 10);
+
+  // ---------- P4: instrução ----------
+  const eleitosInst = comoObjetos<LinhaEleitosInstrucao>(q4?.eleitos);
+  const anoInst = eleitosInst.length ? Math.max(...eleitosInst.map((l) => l.ano)) : null;
+  const instrucao = anoInst !== null ? instrucaoComparada(eleitosInst, comoObjetos<LinhaPopulacaoInstrucao>(q4?.populacao), anoInst) : null;
+
+  // ---------- P6: idade ----------
+  const idades = idadeDoEleitorado(comoObjetos<LinhaEleitorado>(eleitorado?.eleitorado));
+  const id0 = idades[0], idN = idades[idades.length - 1];
+
+  // ---------- P7: viés ----------
+  const seriesVies = viesProporcionais(comoObjetos<LinhaVies>(vies?.vies));
+  const viesFed = seriesVies.find((s) => s.chave === "dep-federal");
+  const vies0 = viesFed?.pontos[0], viesN = viesFed?.pontos[viesFed.pontos.length - 1];
+
+  const secoes: Record<IdSecao, ReactNode> = {
+    p3: (
+      <Secao
+        id="p3" fonte="TSE · 1º turno" titulo="Quem deixou de votar?" acao={{ rotulo: "Ver a abstenção no mapa", href: "/mapa" }}
+        recortes={[abst && {
+          rotulo: "Abstenção",
+          manchete: manchete("p3", "padrao", { antes: pct1(abst.primeiro.taxa), anoAntes: abst.primeiro.ano, depois: pct1(abst.ultimo.taxa), ano: abst.ultimo.ano }),
+          grafico: (
+            <figure className="grafico">
+              <LinhaTempo
+                series={[{ chave: "abst", rotulo: "Abstenção", pontos: serieAbst.map((a) => ({ ano: a.ano, valor: a.taxa, municipal: a.municipal })) }]}
+                formato={pct1} piso={0} teto={Math.ceil((abst.maior.taxa * 1.25) * 20) / 20}
+                descricao={`Abstenção nos seis estados por eleição: ${serieAbst.map((a) => `${a.ano}, ${pct1(a.taxa)}`).join("; ")}.`}
+              />
+              <figcaption><LegendaFormas /></figcaption>
+            </figure>
+          ),
+          acao: { rotulo: "Ver a abstenção no mapa, município a município", href: "/mapa" },
+        }]}
+      />
+    ),
+    p1: (
+      <Secao
+        id="p1" fonte="TSE · contas declaradas" titulo="Quanto custa uma cadeira?" variante="secao--larga secao--chao"
+        acao={{ rotulo: "Ver o custo no mapa", href: "/mapa?ver=dinheiro#mapa" }}
+        controle={{ legenda: "Cargo" }} recortes={[recPref, recVer, recDep]}
+      />
+    ),
+    p2: (
+      <Secao
+        id="p2" fonte="TSE · bens declarados" titulo="Quem declara mais bens se elege mais?" variante="secao--larga"
+        acao={{ rotulo: "Ver o patrimônio no mapa", href: "/mapa?ver=dinheiro&pintar=voto#mapa" }}
+        controle={{ legenda: "Cargo" }} recortes={recsPat}
+      />
+    ),
+    p8: (
+      <Secao
+        id="p8" fonte="TSE · receitas declaradas" titulo="De onde vem o dinheiro de quem se elege?" variante="secao--esq"
+        acao={{ rotulo: "Ver o dinheiro público no mapa", href: "/mapa?ver=dinheiro&pintar=publico#mapa" }}
+        controle={{ legenda: "Eleição", variante: "regua", inicial: Math.max(0, anosSuc.indexOf(anoSucCompleto ?? -1)) }}
+        recortes={recsPublico}
+      />
+    ),
+    p9: (
+      <Secao
+        id="p9" fonte="TSE · despesas declaradas" titulo="Onde as campanhas gastam em propaganda?" variante="secao--dir"
+        acao={{ rotulo: "Ver a propaganda no mapa", href: "/mapa?ver=dinheiro&pintar=propaganda#mapa" }}
+        controle={{ legenda: "Cargo" }} recortes={recsProp}
+      />
+    ),
+    p5: (
+      <Secao
+        id="p5" fonte="TSE · votos por partido" titulo="Quantos votam só no partido?"
+        acao={{ rotulo: "Ver o voto de legenda no mapa", href: "/mapa?ver=legenda#mapa" }}
+        recortes={[leg0 && legN && {
+          rotulo: "Legenda",
+          manchete: manchete("p5", "padrao", { antes: pct1(leg0.parte), anoAntes: leg0.ano, depois: pct1(legN.parte), ano: legN.ano }),
+          grafico: (
+            <figure className="grafico">
+              <LinhaTempo
+                rotulosFim series={[
+                  { chave: "leg-dep", rotulo: "Deputados", pontos: legGeral.map((l) => ({ ano: l.ano, valor: l.parte })) },
+                  { chave: "leg-ver", rotulo: "Vereadores", pontos: legMun.map((l) => ({ ano: l.ano, valor: l.parte, municipal: true })), rotuloAbaixo: true },
+                ].filter((s) => s.pontos.length > 0)}
+                formato={pct1} piso={0} teto={Math.ceil(Math.max(...legenda.map((l) => l.parte)) * 1.3 * 100) / 100}
+                descricao={`Parte dos votos dada só à legenda, nos seis estados: ${legenda.map((l) => `${l.ano}, ${pct1(l.parte)}`).join("; ")}.`}
+              />
+              <figcaption><LegendaFormas /></figcaption>
+            </figure>
+          ),
+          acao: { rotulo: "Ver o voto de legenda no mapa", href: "/mapa?ver=legenda#mapa" },
+        }]}
+      />
+    ),
+    plenario: (
+      <Secao
+        id="plenario" fonte="TSE · eleitos titulares" titulo="Quem chega à Câmara é gente nova?" variante="secao--palco paleta-mapa"
+        acao={{ rotulo: "Abrir o plenário do Legislativo", href: "/legislativo" }}
+        recortes={[est0 && estN && estCamara.length > 1 && {
+          rotulo: "Estreantes",
+          manchete: manchete("plenario", sempreCaindo(estCamara) ? "caindo" : "padrao", { antes: deCada100(est0.parte), anoAntes: est0.ano, depois: deCada100(estN.parte), ano: estN.ano }),
+          grafico: (
+            <TendenciaEstreantes
+              casas={[
+                { rotulo: "Câmara (cadeiras dos seis estados)", pontos: estCamara },
+                ...(estAssembleia.length > 1 ? [{ rotulo: "Assembleias", pontos: estAssembleia }] : []),
+              ]}
+              descricao={`Estreantes em cada 100 cadeiras. Câmara: ${estCamara.map((e) => `${e.ano}, ${deCada100(e.parte)}`).join("; ")}. Assembleias: ${estAssembleia.map((e) => `${e.ano}, ${deCada100(e.parte)}`).join("; ")}.`}
+            />
+          ),
+          acao: { rotulo: "Abrir o plenário do Legislativo", href: "/legislativo" },
+          ressalva: faltamPlen.length ? `Em ${estN.ano}, ${nomes(faltamPlen)} ainda sem resultado na base: as cadeiras de lá não aparecem.` : undefined,
+        }]}
+      />
+    ),
+    p10: (
+      <Secao
+        id="p10" fonte="TSE · candidaturas 1998–2026" titulo="Quanto dura uma carreira política?" variante="secao--larga secao--chao"
+        acao={{ rotulo: "Ver a carreira de um candidato", href: "/candidatos" }}
+        recortes={[c10 && carreira.eleitos.length > 1 && {
+          rotulo: "Carreira",
+          manchete: manchete("p10", "padrao", { turma, disputam: deCada100(c10.candidato), anos: c10.anos, elegem: deCada100(c10.eleito) }),
+          grafico: (
+            <figure className="grafico">
+              <CurvaCarreira
+                series={[
+                  { chave: "ec", rotulo: "estreou eleito: ainda disputa", pts: carreira.eleitos, campo: "candidato" },
+                  { chave: "ee", rotulo: "estreou eleito: ainda se elege", pts: carreira.eleitos, campo: "eleito", tracejado: true },
+                  { chave: "nc", rotulo: "não se elegeu: ainda disputa", pts: carreira.naoEleitos, campo: "candidato" },
+                ]}
+                descricao={`De cada 100 pessoas da turma de ${turma}, quantas ainda disputavam e quantas ainda se elegiam a cada eleição depois da estreia. Quem estreou eleito: ${deCada100(c10.candidato)} ainda disputavam ${c10.anos} anos depois.`}
+              />
+              <figcaption className="nota">De cada 100 pessoas da turma, anos depois da estreia.</figcaption>
+            </figure>
+          ),
+          acao: { rotulo: "Ver a carreira de um candidato", href: "/candidatos" },
+        }]}
+      />
+    ),
+    p4: (
+      <Secao
+        id="p4" fonte="TSE e IBGE · Censo 2022" titulo="Os eleitos estudaram mais que a população?" variante="secao--dir"
+        acao={{ rotulo: "Comparar município a município", href: "/mapa?ver=instrucao#mapa" }}
+        recortes={[instrucao && anoInst !== null && {
+          rotulo: "Instrução",
+          manchete: manchete("p4", "padrao", { ano: anoInst, eleitos: deCada100(instrucao.eleitos[3]), populacao: deCada100(instrucao.populacao[3]) }),
+          grafico: (
+            <figure className="grafico">
+              <BarrasPares eleitos={instrucao.eleitos} populacao={instrucao.populacao} rotulos={[`Eleitos em ${anoInst}`, "População de 18 anos ou mais"]}
+                descricao={`De cada 100, por grau de instrução. Eleitos: ${instrucao.eleitos.map((v) => Math.round(v * 100)).join(", ")}. População: ${instrucao.populacao.map((v) => Math.round(v * 100)).join(", ")}; na ordem até fundamental incompleto, fundamental completo, médio completo e superior completo.`} />
+            </figure>
+          ),
+          acao: { rotulo: "Comparar município a município", href: `/mapa?ver=instrucao&ano=${anoInst}#mapa` },
+        }]}
+      />
+    ),
+    p6: (
+      <Secao
+        id="p6" fonte="TSE · perfil do eleitorado" titulo="Quem vota está mais velho?"
+        acao={{ rotulo: "Ver a idade no mapa", href: "/mapa?ver=idade#mapa" }}
+        recortes={[id0 && idN && idades.length > 1 && {
+          rotulo: "Idade",
+          manchete: manchete("p6", "padrao", { anoAntes: id0.ano, jovensAntes: deCada100(id0.jovens), idososAntes: deCada100(id0.idosos), ano: idN.ano, jovens: deCada100(idN.jovens), idosos: deCada100(idN.idosos) }),
+          grafico: (
+            <figure className="grafico">
+              <LinhaTempo
+                rotulosFim
+                series={[
+                  { chave: "jovens", rotulo: "16 a 29 anos", pontos: idades.map((i) => ({ ano: i.ano, valor: i.jovens, municipal: i.ano % 4 === 0 })) },
+                  { chave: "idosos", rotulo: "60 anos ou mais", pontos: idades.map((i) => ({ ano: i.ano, valor: i.idosos, municipal: i.ano % 4 === 0 })) },
+                ]}
+                formato={pct0} piso={0.1} teto={0.3}
+                descricao={`Parte do eleitorado por faixa de idade: ${idades.map((i) => `${i.ano}, ${pct0(i.jovens)} de 16 a 29 anos e ${pct0(i.idosos)} com 60 ou mais`).join("; ")}.`}
+              />
+              <figcaption><LegendaFormas /></figcaption>
+            </figure>
+          ),
+          acao: { rotulo: "Ver a idade no mapa", href: `/mapa?ver=idade&ano=${idN.ano}#mapa` },
+        }]}
+      />
+    ),
+    p7: (
+      <Secao
+        id="p7" fonte="TSE · pesquisa BLS" titulo="Para que lado pendem os votos?" variante="secao--larga"
+        acao={{ rotulo: "Ver o viés no mapa", href: "/mapa?ver=vies#mapa" }}
+        recortes={[vies0 && viesN && seriesVies.length > 0 && {
+          rotulo: "Viés",
+          manchete: manchete("p7", "padrao", { antes: fmtScore(vies0.score), anoAntes: vies0.ano, depois: fmtScore(viesN.score), ano: viesN.ano }),
+          grafico: (
+            <figure className="grafico">
+              <ReguaVies series={seriesVies} formato={fmtScore}
+                descricao={`Viés dos votos nos seis estados, de −100 a +100. ${seriesVies.map((s) => `${s.cargo}: ${s.pontos.map((p) => `${p.ano}, ${fmtScore(p.score)}`).join("; ")}`).join(". ")}.`} />
+            </figure>
+          ),
+          acao: { rotulo: "Ver o viés no mapa", href: `/mapa?ver=vies&ano=${viesN.ano}#mapa` },
+        }]}
+      />
+    ),
+  };
+
+  const indice = ORDEM_SECOES.map((id) => ({ id, tecla: TECLA[id], rotulo: ROTULO_SECAO[id] }));
+  const escopo = ESCOPO.filter((l) => !l.dado.startsWith("Fotos"));
 
   return (
-    <>
-      {!participacao.length ? (
-        <div className="card aviso">
-          <h2>Mapa indisponível</h2>
-          <p>Os dados do mapa ainda não foram gerados. Na pasta <code>pipeline/</code>, rode <code>python export_static.py mapa</code>.</p>
-        </div>
-      ) : (
-        <section id="mapa" className="quadro observatorio" aria-labelledby="h-mapa">
-          <div className="palco-trilho" aria-hidden="true" />
-          {naCandidato ? (
-            <VisaoCandidato
-              menu={submenu} votos={votosCand} municipios={municipios} ufs={ufs}
-              escolha={{ campanha, lista: campanhas, turno: turnoCand, turnos: turnosCand, uf: ufCand, mun: munCand }}
-            />
-          ) : naDinheiro ? (
-            escDinheiro.pintar === "voto" ? <VisaoPatrimonio menu={submenu} sp={sp} /> : <VisaoDinheiro menu={submenu} sp={sp} />
-          ) : naVies ? (
-            <VisaoVies menu={submenu} sp={sp} municipios={municipios} />
-          ) : (<>
-          <MapaVivo className="palco s12" estado={soEstados ? undefined : uf}>
-            {submenu}
-            <div className="palco-topo">
-              <div>
-                {naLegenda ? (
-                  <>
-                    <h1 id="h-mapa">{partido ? `${partido}: voto de legenda em ${anoLeg}` : `Quem votou só no partido em ${anoLeg}`}</h1>
-                    <p className="palco-sobre">{cargoTitulo} · 1º turno</p>
-                    {partido && (
-                      <a className="tirar-partido" href={href({ p: null })} data-mapa="">
-                        Ver todos os partidos
-                        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg>
-                      </a>
-                    )}
-                  </>
-                ) : naInstrucao ? (
-                  <>
-                    <h1 id="h-mapa">{medida.rotulo}: população e eleitos em {anoInst}</h1>
-                    <p className="palco-sobre">Cor: população de 18 anos ou mais (Censo 2022) · eleitos: prefeito e vereador</p>
-                  </>
-                ) : (
-                  <>
-                    <h1 id="h-mapa">Quem não foi votar em {ano}</h1>
-                    <p className="palco-sobre">1º turno{cruzar && ` · cruzada com ${infoInd.rotulo.toLowerCase()} (Censo ${censoUsado})`}</p>
-                  </>
-                )}
-              </div>
-              <nav className="trilha" aria-label="Onde você está no mapa">
-                <a href={href({ uf: null })} data-mapa="" aria-current={!uf ? "true" : undefined}>Seis estados</a>
-                {uf && <><span aria-hidden="true">/</span><a href={href({ mun: null })} data-mapa="" aria-current={!mun ? "true" : undefined}>{NOME_UF[uf]}</a></>}
-                {mun && <><span aria-hidden="true">/</span><span aria-current="true">{nomeMun.get(mun.id_municipio)}</span></>}
-              </nav>
-            </div>
-
-            <div className="palco-mapa">
-              {mapaPalco}
-              {!uf && <p className="palco-dica" aria-hidden="true">{soEstados ? "Clique num estado para ver os números dele" : "Clique num estado para ver os municípios"}</p>}
-            </div>
-
-            <div className="palco-base">
-              {naLegenda ? (
-                <ul className="legenda-q" aria-label={partido ? `Cores: faixas iguais da parte dos votos de legenda que foi para o partido ${partido}` : "Cores: faixas iguais da parte dos votos dada só à legenda"}>
-                  {legendaLeg.map((t, i) => <li key={i}><i className={`q${i}`} />{t}</li>)}
-                  {algumSem && <li className="legenda-sem"><i className="sem" />sem votos</li>}
-                </ul>
-              ) : naInstrucao ? (
-                <ul className="legenda-q" aria-label={`Cores: parte da população de 18 anos ou mais que ${medida.tem}; cada cor reúne um quinto dos municípios dos seis estados`}>
-                  {legendaInst.map((t, i) => <li key={i}><i className={`q${i}`} />{t}</li>)}
-                  {algumSemInst && <li className="legenda-sem"><i className="sem" />sem dado</li>}
-                </ul>
-              ) : cruzar ? (
-                <div className="legenda-bi" role="img" aria-label={`Cores: abstenção (colunas: ${tercosAbst.join(", ")}) e ${infoInd.rotulo} (linhas: ${tercosInd.join(", ")}), em terços dos municípios de ${NOME_UF[uf!]}`}>
-                  <span className="bi-y">{infoInd.rotulo} ↑</span>
-                  <div className="bi-tabela">
-                    {[2, 1, 0].map((i) => (
-                      <Fragment key={i}>
-                        <span className="bi-rot-y">{tercosInd[i]}</span>
-                        {[0, 1, 2].map((a) => <i key={a} className={`b${i}${a}`} />)}
-                      </Fragment>
-                    ))}
-                    <span />
-                    {tercosAbst.map((t) => <span key={t} className="bi-rot-x">{t}</span>)}
-                  </div>
-                  <span className="bi-x">Abstenção →</span>
-                </div>
-              ) : (
-                <ul className="legenda-q" aria-label="Cores: cada uma reúne um quinto dos municípios dos seis estados">
-                  {legendaQ.map((t, i) => <li key={i}><i className={`q${i}`} />{t}</li>)}
-                </ul>
-              )}
-              {naLegenda ? (
-                <div className="anos" role="group" aria-label="Ano da eleição">
-                  {anosLeg.map((a) => (
-                    <Link key={a} scroll={false} href={href({ ano: a })} className={`ano${a === anoLeg ? " on" : ""}`} aria-current={a === anoLeg ? "true" : undefined}>
-                      {a}<small>{cicloDoAno(a) === "geral" ? "Deputados" : "Vereadores"}</small>
-                    </Link>
-                  ))}
-                </div>
-              ) : naInstrucao ? (
-                <div className="anos" role="group" aria-label="Ano da eleição">
-                  {ANOS_INSTRUCAO.map((a) => (
-                    <Link key={a} scroll={false} href={href({ ano: a })} className={`ano${a === anoInst ? " on" : ""}`} aria-current={a === anoInst ? "true" : undefined}>
-                      {a}
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-              <div className="anos" role="group" aria-label="Ano da eleição">
-                {anos.map((a) => (
-                  <Link key={a} scroll={false} href={href({ ano: a })} className={`ano${a === ano ? " on" : ""}${ANOS_CENSO.includes(a) ? " censo" : ""}`} aria-current={a === ano ? "true" : undefined}>
-                    {a}{ANOS_CENSO.includes(a) && <small>Censo</small>}
-                  </Link>
-                ))}
-              </div>
-              )}
-            </div>
-          </MapaVivo>
-
-          {naLegenda ? (
-          <div className="painel s12" key={`legenda-${uf}-${anoLeg}-${cargo}-${partido}-${juntar}`}>
-            <div className="bloco noite painel-cab s4">
-              <p className="palco-sobre">{uf ? "Estado" : "AP, ES, MG, PE, RJ e RR"}</p>
-              <h2>{uf ? NOME_UF[uf] : "Os seis estados"}</h2>
-              {medidaLeg.valor != null ? (
-                <>
-                  <p className="painel-num"><Rolar valor={pct(medidaLeg.valor, 1)} /></p>
-                  <p>
-                    {partido ? <>dos {compacto(medidaLeg.total)} votos só na legenda para {cargoTexto} em {anoLeg} foram para o partido {partido}</> : <>dos {compacto(medidaLeg.total)} votos para {cargoTexto} em {anoLeg} foram só na legenda, sem escolher candidato</>}
-.
-                  </p>
-                  {uf && medidaTodos.valor != null && (
-                    <ComparaReferencia
-                      comparacao={compararComReferencia(medidaLeg.valor, medidaTodos.valor)} nome="dos seis estados juntos"
-                      unidade={{ rotulo: NOME_UF[uf], valor: pct(medidaLeg.valor, 1) }} referencia={{ rotulo: "Seis estados juntos", valor: pct(medidaTodos.valor, 1) }}
-                    />
-                  )}
-                </>
-              ) : <p>{partido ? `O partido ${partido} não teve votos para ${cargoTexto}${uf ? ` em ${NOME_UF[uf]}` : ""} em ${anoLeg}.` : `Sem votos para ${cargoTexto} em ${anoLeg}.`}</p>}
-            </div>
-
-            {rankingLeg.length > 0 && (
-              <div className="bloco noite s8">
-                <h3>Partidos com mais voto de legenda</h3>
-                <p className="muted pequeno">Parte de cada partido nos votos só na legenda para {cargoTexto}{uf ? ` em ${NOME_UF[uf]}` : ""} em {anoLeg}. Escolha um para pintar o mapa com ele.</p>
-                <ol className="ranking-leg">
-                  {escalaDoMaior(rankingLeg).map((r, i) => (
-                    <li key={r.partido}>
-                      <Link scroll={false} href={href({ p: r.partido === partido ? null : r.partido })} className={r.partido === partido ? "on" : undefined}
-                        aria-current={r.partido === partido ? "true" : undefined} style={{ "--p": r.p } as CSSProperties}>
-                        <span className="rl-pos" aria-hidden="true">{i + 1}</span><span className="rl-sigla">{r.partido}</span><b>{pct(r.valor, 1)}</b>
-                      </Link>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-
-            {comCadeiras && (cad ? <QuemPuxouQuem disputa={disputaCad} puxadores={puxadoresCad} cargos={cargosCad} /> : (
-              <div className="card aviso s12">
-                <h2>Cadeiras indisponíveis</h2>
-                <p>A API não devolveu a análise <code>cadeiras</code>. Confira se ela está rodando (<code>uvicorn app.main:app</code> em <code>api/</code>).</p>
-              </div>
-            ))}
-
-            <div className="bloco noite s12">
-              <h3>Eleição a eleição, por partido</h3>
-              <p className="r-texto">{resumoLeg}</p>
-              <SerieLegenda series={seriesLeg} cortes={cortesSerie} eventos={faixaEventos(escolhidosSerie, eventosLeg)} descricao={resumoLeg} />
-              <p className="muted pequeno">{partido ? `A linha é o ${partido}` : `As linhas são os três partidos com mais votos de legenda${uf ? ` em ${NOME_UF[uf]}` : ""}`}; a área, todos os partidos. Proporção = votos de legenda ÷ (legenda + nominais), deputados e vereadores juntos; faixas = eleições municipais.{juntar ? " Com os partidos que se fundiram somados ao atual; tom mais claro = antes da fusão ou incorporação." : ""}</p>
-            </div>
-
-            {comparacaoLeg && (
-              <div className="bloco noite s12">
-                <h3>De um ciclo para o outro</h3>
-                <p className="r-texto">{resumoCiclos(comparacaoLeg)}</p>
-                <ComparaCiclos comparacao={comparacaoLeg} limite={8} todos={todosCiclos} hrefAlternar={href({ todos: !todosCiclos })} />
-              </div>
-            )}
-
-            <ul className="atalhos s12">
-              <li><Link href={uf ? `/candidatos?uf=${uf}` : "/candidatos"}>Candidatos</Link></li>
-            </ul>
-          </div>
-          ) : naInstrucao ? (
-          <div className="painel s12" key={`instrucao-${uf}-${mun?.id_municipio}-${anoInst}-${medida.chave}`}>
-            <div className="bloco noite painel-cab s4">
-              <p className="palco-sobre">{mun ? `Município · ${uf}` : uf ? "Estado" : "AP, ES, MG, PE, RJ e RR"}</p>
-              <h2>{nomeUnidade}</h2>
-              {taxaUnidade != null ? (
-                <>
-                  <p className="painel-num"><Rolar valor={pct(taxaUnidade, 1)} /></p>
-                  <p>da população de 18 anos ou mais {medida.tem} (Censo 2022). O grau mais comum nela: {predUnidade?.toLowerCase()}.</p>
-                  {taxaEleitos != null && (
-                    <>
-                      <p>Entre os {inteiro(eleitosUnidade.total)} eleitos em {anoInst} (prefeito e vereadores), {pct(taxaEleitos, 1)}.</p>
-                      <ComparaReferencia
-                        comparacao={compararComReferencia(taxaEleitos, taxaUnidade)} nome="da população"
-                        unidade={{ rotulo: `Eleitos em ${anoInst}`, valor: pct(taxaEleitos, 1) }} referencia={{ rotulo: "População de 18 anos ou mais", valor: pct(taxaUnidade, 1) }}
-                      />
-                    </>
-                  )}
-                </>
-              ) : <p>Sem dado do Censo 2022.</p>}
-              {uf && (
-                <EscolhaMunicipio
-                  opcoes={idsUf.map((id) => [id, nomeMun.get(id)!] as [number, string]).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"))}
-                  atual={mun?.id_municipio}
-                  params={Object.fromEntries(params({ mun: null }))}
-                />
-              )}
-            </div>
-
-            <div className="bloco noite s8">
-              <h3>Os quatro graus de instrução</h3>
-              <p className="muted pequeno">Cada barra soma 100%. Os graus contornados são os que pintam o mapa ({medida.rotulo.toLowerCase()}).</p>
-              <BarrasInstrucao linhas={linhasInst} niveis={medida.niveis} />
-            </div>
-
-            {mun && (
-              <div className="bloco noite s12">
-                <h3>Quem se elegeu em {nomeUnidade} em {anoInst}</h3>
-                {eleitosMun == null ? <p>Os eleitos não carregaram: a API não respondeu.</p> : (
-                  <>
-                    <p className="muted pequeno">
-                      {prefeitoMun && `Prefeito: ${grauDoEleito(prefeitoMun).toLowerCase()}. `}
-                      {vereadoresNaMedida.de > 0 && `${vereadoresNaMedida.n} dos ${vereadoresNaMedida.de} vereadores ${medida.tinham}. `}
-                      Com contorno, quem está no grau que pinta o mapa ({medida.rotulo.toLowerCase()}).
-                    </p>
-                    <EleitosInstrucao prefeito={prefeitoMun} vereadores={vereadoresMun} niveis={medida.niveis} />
-                    <p className="muted pequeno">{CREDITO_FOTOS}</p>
-                  </>
-                )}
-              </div>
-            )}
-
-            <ul className="atalhos s12">
-              <li><Link href="/sobre#p4">Como calculamos</Link></li>
-              <li><Link href={uf ? `/candidatos?uf=${uf}` : "/candidatos"}>Candidatos</Link></li>
-            </ul>
-          </div>
+    <div className="inicio">
+      <section id="abertura" className="abertura paleta-mapa" aria-labelledby="h-abertura">
+        {relevo.length > 0 && (
+          <svg className="relevo" viewBox={`0 0 ${MAPA_LARGURA} ${MAPA_ALTURA}`} aria-hidden="true" preserveAspectRatio="xMaxYMid meet">
+            <g className="relevo-brasil">{ESTADOS_MAPA.map((e) => <path key={e.uf} d={e.d} />)}</g>
+            <g className="relevo-mun">{relevo.map((m) => <use key={m.ibge} href={`/malhas/municipios.svg#m${m.ibge}`} className={m.classe} />)}</g>
+          </svg>
+        )}
+        <div className="abertura-texto">
+          {abst ? (
+            <h1 id="h-abertura">
+              <span className="manchete-num"><Rolar valor={deCada100(abst.ultimo.taxa)} /></span>
+              <span className="manchete-resto">de cada 100 eleitores dos seis estados não foram votar em {abst.ultimo.ano}.</span>
+              <span className="etiqueta-fonte">TSE · 1º turno · {abst.ultimo.ano}</span>
+            </h1>
           ) : (
-          <div className="painel s12" key={`${uf}-${mun?.id_municipio}-${ano}-${ind}`}>
-            {pediuInstrucao && (
-              <div className="card aviso s12">
-                <h2>Instrução indisponível</h2>
-                <p>A API não devolveu a análise <code>q4</code>. Confira se ela está rodando (<code>uvicorn app.main:app</code> em <code>api/</code>).</p>
-              </div>
-            )}
-            {pediuLegenda && (
-              <div className="card aviso s12">
-                <h2>Voto de legenda indisponível</h2>
-                <p>A API não devolveu a análise <code>q5</code>. Confira se ela está rodando (<code>uvicorn app.main:app</code> em <code>api/</code>).</p>
-              </div>
-            )}
-            <div className={`bloco noite painel-cab s4${uf ? " alto" : ""}`}>
-              <p className="palco-sobre">{mun ? `Município · ${uf}` : uf ? `Estado · ${idsUf.length} municípios` : "AP, ES, MG, PE, RJ e RR"}</p>
-              <h2>{nomeUnidade}</h2>
-              {total.aptos > 0 ? (
-                <>
-                  <p className="painel-num"><Rolar valor={pct(total.taxa, 1)} /></p>
-                  <p>dos {compacto(total.aptos)} eleitores aptos não foram votar em {ano}.</p>
-                  {referencia && comparacao && (
-                    <ComparaReferencia
-                      comparacao={comparacao} nome={referencia.nome}
-                      unidade={{ rotulo: nomeUnidade, valor: pct(total.taxa, 1) }} referencia={{ rotulo: referencia.rotulo, valor: pct(referencia.t.taxa, 1) }}
-                    />
-                  )}
-                  <div className="composicao">
-                    <p className="composicao-titulo">Para onde foram os {compacto(total.aptos)} eleitores</p>
-                    <div className="composicao-barra" role="img" aria-label={`Dos eleitores aptos: ${composicao.map((c) => `${pct(c.p, 1)} ${c.rotulo.toLowerCase()}`).join(", ")}`}>
-                      {composicao.filter((c) => c.p > 0).map((c) => <i key={c.chave} className={`cp-${c.chave}`} style={{ "--p": c.p } as CSSProperties} />)}
-                    </div>
-                    <ul className="composicao-legenda" aria-hidden="true">
-                      {composicao.map((c) => (
-                        <li key={c.chave}><i className={`cp-${c.chave}`} /><span>{c.rotulo}</span><b>{pct(c.p, 1)}</b><small>{compacto(c.n)}</small></li>
-                      ))}
-                    </ul>
-                  </div>
-                </>
-              ) : <p>Sem dado de participação em {ano}.</p>}
-              {uf && (
-                <EscolhaMunicipio
-                  opcoes={idsUf.map((id) => [id, nomeMun.get(id)!] as [number, string]).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"))}
-                  atual={mun?.id_municipio}
-                  params={Object.fromEntries(params({ mun: null }))}
-                />
-              )}
-            </div>
-
-            <div className="bloco noite s8">
-              <h3>Abstenção, eleição a eleição</h3>
-              <ol className="serie-anos" aria-label={`Abstenção de ${nomeUnidade} por ano`}>
-                {serie.map((s) => (
-                  <li key={s.ano}>
-                    <Link scroll={false} href={href({ ano: s.ano })} className={`${s.ano === ano ? "on" : ""}${ANOS_CENSO.includes(s.ano) ? " censo" : ""}`} aria-label={`${s.ano}: ${pct(s.taxa)}`}>
-                      <span className="serie-valor">{pct(s.taxa, 0)}</span>
-                      <span className="serie-barra"><i style={{ "--v": maiorSerie ? s.taxa / maiorSerie : 0 } as CSSProperties} /></span>
-                      <span className="serie-ano">{String(s.ano).slice(2)}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ol>
-              <p className="muted pequeno">Anos gerais: governador; municipais: prefeito. As barras marcadas são as eleições comparadas com um Censo: 2008 a 2012 com o de 2010, 2020 a 2024 com o de 2022.</p>
-            </div>
-
-            {/* embaixo da série, ao lado do cabeçalho (mais alto): a ficha do município, ou, no estado, a dispersão
-                (ou os extremos, fora dos anos do Censo) */}
-            {mun ? blocoFicha : uf ? (comCenso ? blocoDispersao : blocoExtremos) : null}
-
-            {comCenso ? (
-              <>
-                <div className="bloco noite s4">
-                  <h3>Censo {censoUsado}</h3>
-                  <p className="muted pequeno">{mun ? `O município entre os ${universo.length} de ${NOME_UF[uf!]}; a média do estado é ponderada pela população` : uf ? `O estado (média ponderada pela população) entre os ${universo.length} municípios dele` : "Os seis estados juntos (média ponderada pela população) entre os municípios deles"}. Para pintar o mapa com um deles, escolha-o em Camadas › Comparar, no menu do mapa.</p>
-                  {censo === 2022 && <p className="muted pequeno">IBGE: os equivalentes aos do Atlas de 2010, com diferenças (renda em reais de 2022, pobres até ¼ de salário mínimo, analfabetismo desde os 15 anos, desocupação desde os 14). IDHM, Gini e outros não saem por município.</p>}
-                  <IndicadoresCenso
-                    destaque={linhasCenso.find((l) => l.chave === ind)!} outros={linhasCenso.filter((l) => l.chave !== ind)}
-                    legenda={{ unidade: nomeUnidade, media: refCenso?.rotulo }}
-                  />
-                </div>
-              </>
-            ) : (
-              <div className="bloco noite censo-aviso s12">
-                <h3>E os indicadores sociais?</h3>
-                <p>Os indicadores do Censo (renda, escolaridade, pobreza) só são comparados com a eleição do ano de cada Censo e com as municipais em volta dela: 2008, 2010 e 2012 com o Censo 2010; 2020, 2022 e 2024 com o Censo 2022.</p>
-                <div className="chips">{ANOS_CENSO.map((a) => <Link key={a} scroll={false} className="chip" href={href({ ano: a })}>Ver {a}</Link>)}</div>
-              </div>
-            )}
-
-            {comCenso && (mun || !uf) && blocoDispersao}
-            {comCenso && uf && !mun && blocoExtremos}
-
-          </div>
+            <h1 id="h-abertura"><span className="manchete-resto">As eleições de seis estados, de 1998 a 2026, em perguntas.</span></h1>
           )}
-          <MiniMapa recorte={recorte} foco={focoMini}>{mapaPalco}</MiniMapa>
-          </>)}
-        </section>
-      )}
+          <p className="abertura-lead">
+            {abst && <>São <strong>{inteiro(abst.ultimo.abstencoes)}</strong> pessoas aptas que não apareceram no 1º turno. </>}
+            Esta página responde, com os dados abertos do TSE, às perguntas que vêm depois: quem falta, quanto custa uma cadeira, quem se elege e quanto dura uma carreira. Cada tecla da urna é uma pergunta; Confirma procura a sua cidade.
+          </p>
+        </div>
 
-    </>
+        <nav className="urna" aria-label="As perguntas do projeto">
+          <div className="urna-visor" aria-hidden="true"><span>Escolha uma pergunta</span><i /></div>
+          <ol className="urna-teclas">
+            {TECLAS.map((t, i) => (
+              <li key={t.id} className={t.tecla === "0" ? "zero" : undefined} style={css({ "--i": i })}>
+                <a href={`#${t.id}`}><b>{t.tecla}</b><span>{t.curto}</span></a>
+              </li>
+            ))}
+          </ol>
+          <div className="urna-acoes">
+            <Link href="/sobre" className="u-branco">Branco<span>Sobre os dados</span></Link>
+            <Link href="/mapa" className="u-corrige">Corrige<span>Abrir o mapa</span></Link>
+            <BotaoBusca className="u-confirma" rotulo="Confirma: procurar minha cidade ou um candidato">Confirma<span>Procurar minha cidade</span></BotaoBusca>
+          </div>
+          <a href="#plenario" className="urna-extra"><b>L</b><span>E quem ocupa as cadeiras da Câmara?</span><Icone nome="plenario" /></a>
+        </nav>
+
+        <div className="abertura-recorte">
+          <ul aria-label="Os seis estados do projeto">
+            {UFS_PROJETO.map((uf) => <li key={uf} title={NOME_UF[uf]}>{uf}</li>)}
+          </ul>
+          <span className="ar-regua" aria-hidden="true"><b>1998</b><i /><b>2026</b></span>
+          <p>Quinze eleições · dados abertos do TSE e Censos do IBGE · projeto acadêmico da UFPI, não é fonte oficial</p>
+          {relevo.length > 0 && abst && <p className="relevo-nota">Ao fundo: a abstenção de {abst.ultimo.ano} em cada município; quanto mais claro, mais gente faltou.</p>}
+        </div>
+      </section>
+
+      <section className="recorte" aria-labelledby="h-recorte" data-revelar="">
+        <div className="recorte-texto">
+          <h2 id="h-recorte">Seis estados, quinze eleições</h2>
+          <p>Dados abertos do Tribunal Superior Eleitoral, de 1998 a 2026, cruzados com os Censos 2010 e 2022. Um projeto acadêmico da disciplina de Banco de Dados da UFPI: não é fonte oficial, e cada número diz de onde vem. <Link href="/sobre">Como lemos os dados</Link></p>
+        </div>
+        <ul className="recorte-estados" aria-label="Os seis estados do projeto">
+          {UFS_PROJETO.map((uf, i) => {
+            const e = ESTADOS_MAPA.find((x) => x.uf === uf);
+            const c = CAIXA_UF[uf];
+            return (
+              <li key={uf} style={css({ "--i": i })}>
+                {e && c && <svg viewBox={`${c[0] - 2} ${c[1] - 2} ${c[2] - c[0] + 4} ${c[3] - c[1] + 4}`} aria-hidden="true"><path d={e.d} /></svg>}
+                <b>{uf}</b><span>{NOME_UF[uf]}</span>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="recorte-regua" role="table" aria-label="O que a base tem em cada ano">
+          <div role="row" className="rr-linha rr-anos">
+            <span role="columnheader"><span className="sr-only">Dado</span></span>
+            {ANOS_ELEICAO.map((a) => <span role="columnheader" key={a}>{(a - 1998) % 4 === 0 ? a : ""}</span>)}
+          </div>
+          {escopo.map((l, k) => (
+            <div role="row" className="rr-linha" key={l.dado} style={css({ "--i": k })}>
+              <span role="rowheader">{l.dado}</span>
+              {ANOS_ELEICAO.map((a) => <span role="cell" key={a} className={l.anos[a] ? `rr-${l.anos[a]}` : undefined}><span className="sr-only">{a}: {l.anos[a] === "censo" ? "comparado com o Censo" : l.anos[a] ? "tem" : "não tem"}</span></span>)}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {ORDEM_SECOES.map((id) => <div key={id} className="secao-moldura">{secoes[id]}</div>)}
+
+      <section className="fecho" aria-labelledby="h-fecho" data-revelar="">
+        <h2 id="h-fecho">Agora, a sua cidade.</h2>
+        <p>A abstenção, o dinheiro das campanhas e os votos de cada candidato, município a município, nos seis estados.</p>
+        <BotaoBusca className="fecho-busca" rotulo="Buscar uma cidade ou um candidato">
+          <Icone nome="buscar" /><span>Digite o nome de uma cidade ou de um candidato</span><kbd>Ctrl K</kbd>
+        </BotaoBusca>
+        <p className="fecho-links"><Link href="/mapa">Abrir o mapa</Link><Link href="/candidatos">Listar os candidatos</Link><Link href="/legislativo">Ver o Legislativo</Link></p>
+      </section>
+
+      <IndiceTeclas itens={indice} />
+    </div>
   );
 }

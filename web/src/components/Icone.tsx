@@ -1,6 +1,7 @@
 // Ícones do menu e da busca rápida: desenhados aqui, numa grade de 24 e no mesmo traço, em vez de glifos ou emoji.
 
 const DESENHOS = {
+  inicio: <><rect x="4" y="3.5" width="16" height="17" rx="2" /><path d="M8 8h1.5M11.25 8h1.5M14.5 8H16M8 11.5h1.5M11.25 11.5h1.5M14.5 11.5H16M8 16.5h8" /></>,
   mapa: <><path d="M9 4.5 3.5 6.6v13l5.5-2.1 6 2.1 5.5-2.1v-13L15 6.6z" /><path d="M9 4.5v13M15 6.6v13" /></>,
   candidatos: <><circle cx="9" cy="8.5" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" /><path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6M18 14.9c1.9.8 3.1 2.5 3.5 5.1" /></>,
   analises: <><path d="M4 20V10M10 20V4M16 20v-7M21 20H3" /></>,

@@ -1,0 +1,450 @@
+// Os gráficos da página inicial: componentes de servidor, sem JavaScript. Recebem números prontos de src/lib/inicio.ts
+// e só desenham. Cada um tem role="img" e uma descrição em palavras; nenhum depende só de cor (forma, rótulo ou
+// posição carregam a mesma informação). As animações de entrada moram em app/inicio.css, atrás de
+// prefers-reduced-motion, e partem do estado já visível.
+import type { CSSProperties, ReactNode } from "react";
+import { caminho, escala } from "@/lib/grafico";
+import { hemiciclo, FAIXAS_VIES, posicaoNaEscala, type Renovacao } from "@/lib/legislativo";
+import { NIVEIS } from "@/lib/instrucao";
+import { ladoProporcional, ROTULO_PROPAGANDA, type PontoCarreira, type TipoPropaganda } from "@/lib/inicio";
+
+
+const css = (o: Record<string, string | number>) => o as CSSProperties;
+
+
+// ---------- Linha do tempo (abstenção, voto de legenda, idade) ----------
+
+export interface SerieLinha { chave: string; rotulo: string; pontos: { ano: number; valor: number; municipal?: boolean }[]; rotuloAbaixo?: boolean }
+
+/**
+ * Uma ou mais séries no tempo. Ano municipal = círculo, ano geral = quadrado (a forma, não só a cor, diz o tipo de
+ * eleição). Cada ponto tem o valor escrito, que aparece ao passar o mouse ou focar; o primeiro e o último ficam sempre.
+ */
+export function LinhaTempo({ series, formato, descricao, teto, piso = 0, rotulosFim = false, largura = 640, altura = 380 }: {
+  series: SerieLinha[]; formato: (v: number) => string; descricao: string; teto?: number; piso?: number; rotulosFim?: boolean;
+  /** o tamanho do desenho (viewBox): menor quando o gráfico ocupa uma coluna estreita, para o texto não encolher */
+  largura?: number; altura?: number;
+}) {
+  const L = largura, A = altura, m = { e: 16, d: rotulosFim ? 120 : 28, c: 34, b: 34 };
+  const anos = [...new Set(series.flatMap((s) => s.pontos.map((p) => p.ano)))].sort((a, b) => a - b);
+  const max = teto ?? Math.max(...series.flatMap((s) => s.pontos.map((p) => p.valor))) * 1.15;
+  const x = escala(anos[0], anos[anos.length - 1], m.e + 8, L - m.d);
+  const y = escala(piso, max, A - m.b, m.c);
+  return (
+    <svg className="linha-tempo" viewBox={`0 0 ${L} ${A}`} role="img" aria-label={descricao}>
+      <line className="lt-base" x1={m.e} x2={L - m.d + 8} y1={A - m.b} y2={A - m.b} />
+      {anos.map((a) => <text key={a} className="lt-ano" x={x(a)} y={A - 10} textAnchor="middle">{a}</text>)}
+      {series.map((s, k) => {
+        const pts = s.pontos.map((p) => ({ x: x(p.ano), y: y(p.valor) }));
+        const ult = s.pontos[s.pontos.length - 1];
+        return (
+          <g key={s.chave} className={`lt-serie lt-${s.chave}`}>
+            <path className="desenha lt-traco" d={caminho(pts)} pathLength={1} style={css({ "--atraso": `${k * 250}ms` })} />
+            {s.pontos.map((p, i) => {
+              const fixo = i === 0 || i === s.pontos.length - 1;
+              return (
+                <g key={p.ano} className={`lt-ponto surge${fixo ? " fixo" : ""}`} tabIndex={0} style={css({ "--i": i })}>
+                  <title>{`${s.rotulo}, ${p.ano}: ${formato(p.valor)}`}</title>
+                  {p.municipal ? <circle cx={x(p.ano)} cy={y(p.valor)} r={6} /> : <rect x={x(p.ano) - 5.5} y={y(p.valor) - 5.5} width={11} height={11} rx={1.5} />}
+                  <text x={x(p.ano)} y={s.rotuloAbaixo ? y(p.valor) + 24 : y(p.valor) - 14} textAnchor="middle">{formato(p.valor)}</text>
+                </g>
+              );
+            })}
+            {rotulosFim && <text className="lt-rotulo surge" x={x(ult.ano) + 14} y={y(ult.valor) + 5}>{s.rotulo}</text>}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** Legenda das formas da LinhaTempo. */
+export function LegendaFormas() {
+  return (
+    <p className="legenda-formas" aria-hidden="true">
+      <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" /></svg>eleição municipal</span>
+      <span><svg viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" rx="1.5" /></svg>eleição geral</span>
+    </p>
+  );
+}
+
+// ---------- P1: quadrados com área proporcional ao custo por vaga ----------
+
+export function QuadradosCusto({ itens, descricao }: { itens: { cargo: string; ano: number; valor: string; bruto: number }[]; descricao: string }) {
+  const maior = Math.max(...itens.map((i) => i.bruto));
+  return (
+    <ol className="quadrados" role="img" aria-label={descricao}>
+      {itens.map((i, k) => {
+        const lado = ladoProporcional(i.bruto, maior, 100);
+        return (
+          <li key={`${i.cargo}-${i.ano}`} style={css({ "--i": k })}>
+            <span className="quadrado-caixa"><i className="quadrado" style={css({ "--lado": `${Math.max(lado, 1.2)}%` })} /></span>
+            <b>{i.valor}</b>
+            <span>{i.cargo} <small>{i.ano}</small></span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+// ---------- P2: a escada do patrimônio ----------
+
+/** Uma coluna da escada: a taxa (eleitos de cada 100) e, se houver, a mesma taxa num recorte (a marca sobre a barra). */
+export interface ColunaEscada { chave: string; rotulo: string; taxa: number; recorte?: number | null; ponta?: "base" | "topo"; aParte?: boolean }
+
+/**
+ * A escada da pergunta 2: uma coluna por grupo de patrimônio, de quem declarou menos (esquerda) a quem declarou mais
+ * (direita); quem não declarou bens fica à parte, no fim, porque declarar zero não quer dizer ser o mais pobre. As duas
+ * pontas ganham cor e o número maior; a marca (traço) é o recorte sem quem já tinha o cargo.
+ */
+export function Escada({ colunas, eixo, marca, descricao }: { colunas: ColunaEscada[]; eixo: [string, string]; marca?: string; descricao: string }) {
+  const max = Math.max(...colunas.flatMap((c) => [c.taxa, c.recorte ?? 0]), 0.01);
+  const principais = colunas.filter((c) => !c.aParte), aParte = colunas.filter((c) => c.aParte);
+  // a pilha tem a altura do maior entre a barra e a marca: o número fica sempre acima dos dois
+  const coluna = (c: ColunaEscada, k: number) => {
+    const topo = Math.max(c.taxa, c.recorte ?? 0, 0.0001);
+    return (
+      <li key={c.chave} className={`ini-degrau${c.ponta ? ` ponta-${c.ponta}` : ""}${c.aParte ? " sem-bens" : ""}`} style={css({ "--h": `${(topo / max) * 100}%`, "--i": k })}>
+        <span className="ini-degrau-valor">{Math.round(c.taxa * 100)}</span>
+        <span className="ini-degrau-pilha">
+          <span className="ini-degrau-barra" style={css({ "--hb": `${(c.taxa / topo) * 100}%` })}>
+            {c.recorte != null && <i className="ini-degrau-marca" style={css({ "--m": `${(c.recorte / Math.max(c.taxa, 0.0001)) * 100}%` })}><em>{Math.round(c.recorte * 100)}</em></i>}
+          </span>
+        </span>
+        <span className="ini-degrau-rotulo">{c.rotulo}</span>
+      </li>
+    );
+  };
+  return (
+    <div className="escada" role="img" aria-label={descricao} style={css({ "--n": principais.length, "--p": aParte.length })}>
+      <ol>
+        {principais.map(coluna)}
+        {aParte.map((c, k) => coluna(c, principais.length + k))}
+      </ol>
+      <p className="escada-eixo" aria-hidden="true"><span>{eixo[0]}</span><span>{eixo[1]}</span>{aParte.length > 0 && <span className="escada-eixo-aparte">à parte</span>}</p>
+      {marca && <p className="escada-legenda" aria-hidden="true"><span className="escada-l-barra">todos os candidatos</span><span className="escada-l-marca">{marca}</span></p>}
+    </div>
+  );
+}
+
+// ---------- P8: de onde vem o dinheiro ----------
+
+export function BarrasFundos({ grupos, descricao }: { grupos: { rotulo: string; parte: number }[]; descricao: string }) {
+  return (
+    <div role="img" aria-label={descricao}>
+    <p className="bf-chaves" aria-hidden="true"><span className="bf-c-pub">De cada R$ 100: fundos públicos</span><span className="bf-c-priv">privados</span></p>
+    <ul className="barras-fundos">
+      {grupos.map((g, k) => (
+        <li key={g.rotulo} style={css({ "--p": g.parte, "--i": k })}>
+          <span className="bf-rotulo">{g.rotulo}</span>
+          <span className="bf-barra">
+            <span className="bf-pub"><b>{Math.round(g.parte * 100)}</b></span>
+            <span className="bf-priv"><b>{100 - Math.round(g.parte * 100)}</b></span>
+          </span>
+        </li>
+      ))}
+    </ul>
+    </div>
+  );
+}
+
+/** Dois quadrados de área proporcional: o candidato típico eleito e o não eleito. */
+export function TipicosQuadrados({ eleito, naoEleito, rotulos, descricao }: { eleito: number; naoEleito: number; rotulos: [string, string]; descricao: string }) {
+  const lado = (v: number) => ladoProporcional(v, Math.max(eleito, naoEleito), 100);
+  return (
+    <div className="tipicos" role="img" aria-label={descricao}>
+      <figure><i style={css({ "--lado": `${lado(eleito)}%` })} /><figcaption>{rotulos[0]}</figcaption></figure>
+      <figure><i style={css({ "--lado": `${Math.max(lado(naoEleito), 2)}%` })} /><figcaption>{rotulos[1]}</figcaption></figure>
+    </div>
+  );
+}
+
+// ---------- P9: grade de 100 (de cada R$ 100) ----------
+
+export function GradeTipos({ partes, descricao }: { partes: { tipo: TipoPropaganda; de100: number }[]; descricao: string }) {
+  const celulas = partes.flatMap((p) => Array<TipoPropaganda>(p.de100).fill(p.tipo));
+  return (
+    <div className="grade-tipos">
+      <div className="grade-tipos-celulas" role="img" aria-label={descricao}>
+        {celulas.map((t, i) => <i key={i} className={`gt-${t}`} style={css({ "--i": i })} />)}
+      </div>
+      <ul className="grade-tipos-legenda">
+        {partes.map((p) => (
+          <li key={p.tipo}><i className={`gt-${p.tipo}`} aria-hidden="true" /><b>R$ {p.de100}</b> {ROTULO_PROPAGANDA[p.tipo].toLowerCase()}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ---------- P5: a tela da urna no voto de legenda ----------
+
+/** A tela da urna com as casas do número: no voto de legenda, só as duas do partido são digitadas. Sem número real. */
+export function TelaLegenda() {
+  return (
+    <div className="tela-urna" aria-hidden="true">
+      <p>Deputado estadual</p>
+      <div className="tela-casas">
+        {[0, 1, 2, 3, 4].map((i) => <span key={i} className={i < 2 ? "cheia" : "vazia"} style={css({ "--i": i })} />)}
+      </div>
+      <p className="tela-pe">2 primeiros números: o partido · <b>CONFIRMA</b></p>
+    </div>
+  );
+}
+
+// ---------- Legislativo: mini-hemiciclo por renovação ----------
+
+/** A metade esquerda da cadeira, pintada: "já tinha vencido outra eleição". */
+const MEIA = "M0 -0.82A0.82 0.82 0 0 0 0 0.82Z";
+const FORMA: Record<Renovacao, string> = { reeleito: "cheio", ja_eleito: "meio", estreante: "vazado" };
+
+export function MiniPlenario({ ordem, descricao, centro, legendaCentro }: { ordem: Renovacao[]; descricao: string; centro: ReactNode; legendaCentro: string }) {
+  const { pontos, raio } = hemiciclo(ordem.length);
+  const R = 300, r = raio * R, folga = r + 6;
+  return (
+    <div className="mini-plenario">
+      <svg viewBox={`${-R - folga} ${-R - folga} ${2 * R + 2 * folga} ${R + 2 * folga}`} role="img" aria-label={descricao}>
+        {pontos.map((p, i) => {
+          const f = FORMA[ordem[i]];
+          return (
+            <g key={i} className={`cadeira ${f}`} transform={`translate(${(p.x * R).toFixed(1)} ${(p.y * R).toFixed(1)}) scale(${r.toFixed(2)})`} style={css({ "--i": i })}>
+              <circle r={0.82} className="cadeira-aro" />
+              {f === "cheio" ? <circle r={0.82} className="cadeira-miolo" /> : f === "meio" ? <path d={MEIA} className="cadeira-miolo" /> : null}
+            </g>
+          );
+        })}
+        <text className="mp-numero" x={0} y={-34} textAnchor="middle">{centro}</text>
+        <text className="mp-legenda" x={0} y={-8} textAnchor="middle">{legendaCentro}</text>
+      </svg>
+    </div>
+  );
+}
+
+/** A legenda das três formas, com as contagens (a mesma informação do desenho, por escrito). */
+export function LegendaRenovacao({ contagem }: { contagem: Record<Renovacao, number> }) {
+  const itens: { r: Renovacao; rotulo: string; nota: string }[] = [
+    { r: "reeleito", rotulo: "reeleitos", nota: "venceram para a mesma casa na eleição anterior" },
+    { r: "ja_eleito", rotulo: "já tinham vencido", nota: "outra eleição na base, desde 1998" },
+    { r: "estreante", rotulo: "estreantes", nota: "nenhuma vitória na base" },
+  ];
+  return (
+    <ul className="legenda-renovacao">
+      {itens.map((i) => (
+        <li key={i.r}>
+          <svg viewBox="-1 -1 2 2" aria-hidden="true" className={`cadeira ${FORMA[i.r]}`}>
+            <circle r={0.82} className="cadeira-aro" />
+            {i.r === "reeleito" ? <circle r={0.82} className="cadeira-miolo" /> : i.r === "ja_eleito" ? <path d={MEIA} className="cadeira-miolo" /> : null}
+          </svg>
+          <b>{contagem[i.r]}</b> {i.rotulo} <small>{i.nota}</small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------- P10: curva da carreira ----------
+
+export function CurvaCarreira({ series, descricao }: { series: { chave: string; rotulo: string; tracejado?: boolean; pts: PontoCarreira[]; campo: "candidato" | "eleito" }[]; descricao: string }) {
+  const L = 960, A = 320, m = { e: 40, d: 16, c: 18, b: 34 };
+  const maxAnos = Math.max(...series.flatMap((s) => s.pts.map((p) => p.anos)));
+  const x = escala(0, maxAnos, m.e, L - m.d);
+  const y = escala(0, 1, A - m.b, m.c);
+  return (
+    <>
+    <ul className="cc-legenda" aria-hidden="true">
+      {series.map((s) => (
+        <li key={s.chave} className={`cc-${s.chave}`}>
+          <svg viewBox="0 0 28 8"><path d="M1 4H27" className={s.tracejado ? "tracejado-fixo" : undefined} /></svg>{s.rotulo}
+        </li>
+      ))}
+    </ul>
+    <svg className="curva-carreira" viewBox={`0 0 ${L} ${A}`} role="img" aria-label={descricao}>
+      {[0, 0.25, 0.5, 0.75, 1].map((v) => (
+        <g key={v} className="cc-grade">
+          <line x1={m.e} x2={L - m.d} y1={y(v)} y2={y(v)} />
+          <text x={m.e - 8} y={y(v) + 4} textAnchor="end">{Math.round(v * 100)}</text>
+        </g>
+      ))}
+      {Array.from({ length: Math.floor(maxAnos / 4) + 1 }, (_, i) => i * 4).map((a) => (
+        <text key={a} className="cc-ano" x={x(a)} y={A - 10} textAnchor="middle">{a === 0 ? "estreia" : `+${a}`}</text>
+      ))}
+      {series.map((s, k) => {
+        const pts = s.pts.map((p) => ({ x: x(p.anos), y: y(p[s.campo]) }));
+        return (
+          <g key={s.chave} className={`cc-serie cc-${s.chave}`}>
+            <path className={`desenha${s.tracejado ? " tracejado" : ""}`} d={caminho(pts)} pathLength={1} style={css({ "--atraso": `${k * 300}ms` })} />
+          </g>
+        );
+      })}
+    </svg>
+    </>
+  );
+}
+
+// ---------- P4: graus de instrução, eleitos × população ----------
+
+export function BarrasPares({ eleitos, populacao, descricao, rotulos }: { eleitos: number[]; populacao: number[]; descricao: string; rotulos: [string, string] }) {
+  return (
+    <div className="barras-pares" role="img" aria-label={descricao}>
+      <p className="bp-chaves" aria-hidden="true"><span className="bp-e">{rotulos[0]}</span><span className="bp-p">{rotulos[1]}</span></p>
+      <ol>
+        {NIVEIS.map((n, i) => (
+          <li key={n.nivel} style={css({ "--i": i })}>
+            <span className="bp-nivel">{n.rotulo}</span>
+            <span className="bp-linha bp-e" style={css({ "--p": eleitos[i] })}><i /><b>{Math.round(eleitos[i] * 100)}</b></span>
+            <span className="bp-linha bp-p" style={css({ "--p": populacao[i] })}><i /><b>{Math.round(populacao[i] * 100)}</b></span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+// ---------- P7: régua do viés ----------
+
+/**
+ * A régua de −100 a +100 com as cinco faixas do Legislativo escritas no topo; cada eleição numa linha (o ano à esquerda,
+ * o ponto na posição e o número ao lado), agrupadas por cargo. Neutra: as faixas alternam dois cinzas (só posição e
+ * rótulo), sem o vermelho e o azul do mapa.
+ */
+export function ReguaVies({ series, descricao, formato }: { series: { cargo: string; pontos: { ano: number; score: number }[] }[]; descricao: string; formato: (v: number) => string }) {
+  let k = 0;
+  return (
+    <div className="regua-vies" role="img" aria-label={descricao}>
+      <div className="rv-cabeca" aria-hidden="true">
+        <span />
+        <div>{FAIXAS_VIES.map((f) => <span key={f.id}>{f.rotulo}<small>{f.de} a {f.ate}</small></span>)}</div>
+      </div>
+      {series.map((s) => (
+        <div key={s.cargo} className="rv-grupo">
+          <p className="rv-cargo">{s.cargo}</p>
+          {s.pontos.map((p) => (
+            <div key={p.ano} className="rv-linha">
+              <span className="rv-ano">{p.ano}</span>
+              <div className="rv-trilho">
+                {FAIXAS_VIES.map((f) => <i key={f.id} className="rv-faixa" />)}
+                <i className="rv-zero" />
+                <span className="rv-ponto" style={css({ "--x": posicaoNaEscala(p.score), "--i": k++ })}><b>{formato(p.score)}</b></span>
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------- P3: a abstenção de cada estado, antes e agora ----------
+
+/** Um haltere por estado: o ponto vazado é o primeiro ano, o cheio o último; a linha entre eles é a mudança. */
+export function HaltereEstados({ antes, depois, anos, descricao }: { antes: { uf: string; taxa: number }[]; depois: { uf: string; taxa: number }[]; anos: [number, number]; descricao: string }) {
+  const todos = [...antes, ...depois].map((e) => e.taxa);
+  const de = Math.floor(Math.min(...todos) * 50) / 50, ate = Math.ceil(Math.max(...todos) * 50) / 50;
+  const pos = (v: number) => ((v - de) / (ate - de || 1)) * 100;
+  const linhas = depois.map((d) => ({ uf: d.uf, a: antes.find((x) => x.uf === d.uf)?.taxa, d: d.taxa })).filter((l) => l.a !== undefined).sort((x, y) => y.d - x.d);
+  return (
+    <div className="haltere" role="img" aria-label={descricao}>
+      <p className="haltere-chaves" aria-hidden="true"><span className="h-antes">{anos[0]}</span><span className="h-depois">{anos[1]}</span></p>
+      <ol>
+        {linhas.map((l, k) => (
+          <li key={l.uf} style={css({ "--a": pos(l.a!), "--d": pos(l.d), "--i": k })}>
+            <b>{l.uf}</b>
+            <span className="haltere-trilho">
+              <i className="haltere-barra" />
+              <i className="haltere-antes" />
+              <i className="haltere-depois"><small>{pct1(l.d)}</small></i>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="haltere-escala" aria-hidden="true"><span>{pct0(de)}</span><span>{pct0(ate)}</span></p>
+    </div>
+  );
+}
+
+// ---------- P8: taxa de eleição por grupo (colunas) ----------
+
+export function ColunasTaxa({ itens, eixo, descricao }: { itens: { chave: string; rotulo: string; taxa: number; destaque?: boolean; tracejado?: boolean }[]; eixo: [string, string]; descricao: string }) {
+  const max = Math.max(...itens.map((i) => i.taxa), 0.0001);
+  return (
+    <div className="escada colunas-taxa" role="img" aria-label={descricao}>
+      <ol style={{ gridTemplateColumns: `repeat(${itens.length}, minmax(0, 1fr))` }}>
+        {itens.map((it, k) => (
+          <li key={it.chave} className={`ini-degrau${it.destaque ? " destaque" : ""}${it.tracejado ? " sem-bens" : ""}`} style={css({ "--h": `${(it.taxa / max) * 100}%`, "--i": k })}>
+            <span className="ini-degrau-valor">{n1(it.taxa * 100)}</span>
+            <span className="ini-degrau-barra" />
+            <span className="ini-degrau-rotulo">{it.rotulo}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="escada-eixo" aria-hidden="true"><span>{eixo[0]}</span><span>{eixo[1]}</span></p>
+    </div>
+  );
+}
+
+// ---------- plenário: estreantes ano a ano ----------
+
+export function TendenciaEstreantes({ casas, descricao }: { casas: { rotulo: string; pontos: { ano: number; parte: number }[] }[]; descricao: string }) {
+  const max = Math.max(...casas.flatMap((c) => c.pontos.map((p) => p.parte)), 0.0001);
+  let k = 0;
+  return (
+    <div className="tendencia-estreantes" role="img" aria-label={descricao}>
+      {casas.map((c) => (
+        <div key={c.rotulo} className="te-casa">
+          <p>{c.rotulo}</p>
+          <ol>
+            {c.pontos.map((p) => (
+              <li key={p.ano} style={css({ "--p": p.parte / max, "--i": k++ })}>
+                <span className="te-ano">{p.ano}</span>
+                <span className="te-trilho"><i /></span>
+                <b>{Math.round(p.parte * 100)}</b>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+      <p className="te-nota">estreantes em cada 100 cadeiras</p>
+    </div>
+  );
+}
+
+const pct0 = (v: number) => `${Math.round(v * 100)}%`;
+const pct1 = (v: number) => `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+const n1 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+// ---------- P1: o mesmo grupo em dois painéis (por vaga e por eleitor) ----------
+
+/**
+ * Uma linha por grupo (porte da cidade ou estado) e dois painéis na mesma ordem: à esquerda a barra do gasto por vaga,
+ * à direita o ponto do gasto por eleitor, com a faixa em que fica a maioria das cidades (quando houver). O contraste
+ * entre os dois lados é a leitura: o que sobe muito num pode descer no outro.
+ */
+export function DoisPaineis({ linhas, titulos, descricao }: {
+  linhas: { chave: string; rotulo: string; sub?: string; a: number; aTexto: string; b: number; bTexto: string; faixa?: [number, number] }[];
+  titulos: [string, string]; descricao: string;
+}) {
+  const maxA = Math.max(...linhas.map((l) => l.a), 1e-9);
+  const maxB = Math.max(...linhas.map((l) => l.faixa?.[1] ?? l.b), 1e-9) * 1.04;
+  return (
+    <div className="dois-paineis" role="img" aria-label={descricao}>
+      <div className="dp-linha dp-cabeca" aria-hidden="true"><span /><b>{titulos[0]}</b><b>{titulos[1]}</b></div>
+      <ol>
+        {linhas.map((l, k) => {
+          const pa = l.a / maxA;
+          return (
+            <li key={l.chave} className="dp-linha" style={css({ "--i": k })}>
+              <span className="dp-rotulo">{l.rotulo}{l.sub && <small>{l.sub}</small>}</span>
+              <span className={`dp-barra${pa > 0.7 ? " dentro" : ""}`} style={css({ "--p": pa })}><i /><b>{l.aTexto}</b></span>
+              <span className="dp-ponto" style={css({ "--x": l.b / maxB, "--de": (l.faixa?.[0] ?? l.b) / maxB, "--ate": (l.faixa?.[1] ?? l.b) / maxB })}>
+                {l.faixa && <i className="dp-faixa" />}
+                <i className="dp-marca" />
+                <b>{l.bTexto}</b>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}

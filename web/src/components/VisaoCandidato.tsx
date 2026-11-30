@@ -68,7 +68,7 @@ export function VisaoCandidato({ menu, escolha, votos, municipios, ufs }: Props)
       const m = nova.mun === undefined && nova.uf === undefined ? mun : nova.mun;
       if (c && m) p.set("mun", String(m));
     }
-    return `/?${p.toString()}#mapa`;
+    return `/mapa?${p.toString()}#mapa`;
   };
 
   const nomes = new Map(municipios.map((m) => [m.id_municipio, nomeProprio(m.nome)]));

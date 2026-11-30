@@ -18,7 +18,7 @@ const ver = (o: Partial<LinhaVereadorCidade>): LinhaVereadorCidade => ({ ano: 20
 describe("anosDoTipo", () => {
   it("separa municipais e gerais", () => {
     expect(anosDoTipo("Vereador")).toEqual([2008, 2012, 2016, 2020, 2024]);
-    expect(anosDoTipo("Governador")).toEqual([2006, 2010, 2014, 2018, 2022]);
+    expect(anosDoTipo("Governador")).toEqual([2006, 2010, 2014, 2018, 2022, 2026]);
   });
 });
 

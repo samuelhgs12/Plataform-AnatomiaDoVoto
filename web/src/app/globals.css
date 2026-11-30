@@ -20,6 +20,8 @@
   --tinta: var(--marinho-800); --sobre-tinta: var(--gelo);       /* teclas da urna, em marinho */
   --menu-fundo: var(--marinho-800); --menu-texto: var(--gelo);   /* o menu é o marinho da marca; o palco do mapa, o mais fundo */
   --corrige: var(--laranja-urna); --confirma: var(--verde-urna); --branco-urna: #fbfbf9;
+  /* tinta sobre as teclas da urna (iguais nos dois temas): Confirma, Corrige e Branco */
+  --sobre-confirma: #04200f; --sobre-corrige: #1d0b02; --tecla-branca: #fbfbf9; --sobre-branca: #121212; --sombra: var(--marinho-950);
   --logo-tinta: var(--marinho-800); --logo-fundo: var(--bg); --logo-destaque: var(--verde-700);
   --w1: #2343c4; --w2: #4f7cf0; --w3: #94b4f7; --w4: #d3e0fc; --l1: #e4501b; --l2: #f6a27c; --o: #c3c9d3;
   --on-dark: #fff; --on-light: #0d1b3d;

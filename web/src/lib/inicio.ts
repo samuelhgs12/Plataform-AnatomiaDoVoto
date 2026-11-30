@@ -1,0 +1,544 @@
+// A página inicial (/): as perguntas do dossiê respondidas em uma rolagem. Toda conta mora aqui: a página lê as tabelas
+// das análises (e o mapa.json), chama estas funções e só desenha. Nenhum número é escrito à mão: tudo sai das linhas.
+import { mediana, porteDe, PORTES, type LinhaResumo } from "./territorio";
+import { censoDoAno, classe, correlacao, indicadoresPorMunicipio, quantis, somarParticipacao, taxaDe, type LinhaIndicador, type LinhaMunicipio, type LinhaParticipacao } from "./abstencao";
+import type { LinhaLegenda } from "./legenda";
+import type { LinhaCadeira, Casa, Renovacao } from "./legislativo";
+import { perfilEleitos, perfilPopulacao, partes, type LinhaEleitosInstrucao, type LinhaPopulacaoInstrucao } from "./instrucao";
+import { idadePorMunicipio, medirIdade, parear, serieVies, votadosPorMunicipio, type ChaveCargo, type LinhaEleitorado, type LinhaVies, type LinhaVotados } from "./vies";
+
+// ---------- As teclas: cada pergunta do dossiê é uma tecla do teclado da urna ----------
+
+export type IdSecao = "p1" | "p2" | "p3" | "p4" | "p5" | "p6" | "p7" | "p8" | "p9" | "p10" | "plenario";
+
+/** Teclas na ordem do teclado da urna (1 2 3 / 4 5 6 / 7 8 9 / 0); a tecla 0 é a pergunta 10. */
+export const TECLAS: { tecla: string; id: IdSecao; curto: string }[] = [
+  { tecla: "1", id: "p1", curto: "Custo da cadeira" },
+  { tecla: "2", id: "p2", curto: "Patrimônio" },
+  { tecla: "3", id: "p3", curto: "Abstenção" },
+  { tecla: "4", id: "p4", curto: "Instrução" },
+  { tecla: "5", id: "p5", curto: "Voto de legenda" },
+  { tecla: "6", id: "p6", curto: "Idade" },
+  { tecla: "7", id: "p7", curto: "Viés dos votos" },
+  { tecla: "8", id: "p8", curto: "Dinheiro público" },
+  { tecla: "9", id: "p9", curto: "Propaganda" },
+  { tecla: "0", id: "p10", curto: "Carreira" },
+];
+
+/** A ordem das seções na página: a das teclas (1 a 0), para o índice lateral ler em sequência; o plenário fecha. */
+export const ORDEM_SECOES: IdSecao[] = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "plenario"];
+
+// ---------- Utilidades ----------
+
+/** "N de cada 100", inteiro (arredondado); valores pequenos não viram zero. */
+export function deCada100(parte: number): string {
+  if (parte <= 0) return "0";
+  if (parte < 0.005) return "menos de 1";
+  return String(Math.round(parte * 100));
+}
+
+/**
+ * Partes que somam 1 viram inteiros que somam `total` (100 numa grade de quadradinhos), pelos maiores restos: o
+ * arredondamento simples poderia dar 99 ou 101.
+ */
+export function maioresRestos(partesIn: number[], total = 100): number[] {
+  const soma = partesIn.reduce((s, p) => s + p, 0);
+  if (soma <= 0) return partesIn.map(() => 0);
+  const brutos = partesIn.map((p) => (p / soma) * total);
+  const inteiros = brutos.map(Math.floor);
+  let falta = total - inteiros.reduce((s, n) => s + n, 0);
+  const ordem = brutos.map((b, i) => ({ i, resto: b - Math.floor(b) })).sort((a, b) => b.resto - a.resto || a.i - b.i);
+  for (const { i } of ordem) { if (falta <= 0) break; inteiros[i] += 1; falta -= 1; }
+  return inteiros;
+}
+
+/** Lado de um quadrado cuja ÁREA é proporcional ao valor (o maior tem lado `ladoMax`). */
+export function ladoProporcional(valor: number, maior: number, ladoMax: number): number {
+  if (maior <= 0 || valor <= 0) return 0;
+  return ladoMax * Math.sqrt(valor / maior);
+}
+
+// ---------- P3: abstenção (mapa.json) ----------
+
+export interface AnoAbstencao { ano: number; taxa: number; abstencoes: number; aptos: number; municipal: boolean }
+
+/** A abstenção dos seis estados juntos em cada eleição (somas antes da divisão, como no mapa). */
+export function serieAbstencaoSeis(linhas: LinhaParticipacao[]): AnoAbstencao[] {
+  const anos = [...new Set(linhas.map((l) => l.ano))].sort((a, b) => a - b);
+  return anos.map((ano) => {
+    const t = somarParticipacao(linhas.filter((l) => l.ano === ano));
+    return { ano, taxa: t.taxa, abstencoes: t.abstencoes, aptos: t.aptos, municipal: ano % 4 === 0 };
+  }).filter((a) => a.aptos > 0);
+}
+
+/** Primeiro, último e maior ano da série, para a frase-resposta. */
+export function resumoAbstencao(serie: AnoAbstencao[]): { primeiro: AnoAbstencao; ultimo: AnoAbstencao; maior: AnoAbstencao } | null {
+  if (!serie.length) return null;
+  const maior = serie.reduce((m, a) => (a.taxa > m.taxa ? a : m));
+  return { primeiro: serie[0], ultimo: serie[serie.length - 1], maior };
+}
+
+/**
+ * A cor de cada município no relevo da abertura: o quinto da abstenção no ano (q0 = os 20% que menos faltaram, q4 = os
+ * 20% que mais faltaram), a mesma regra do mapa. Junta pelo código do IBGE, o que a malha usa.
+ */
+export function quintosDoAno(participacao: LinhaParticipacao[], municipios: LinhaMunicipio[], ano: number): { ibge: string; classe: string }[] {
+  const taxa = new Map(participacao.filter((l) => l.ano === ano).flatMap((l) => { const t = taxaDe(l); return t == null ? [] : [[l.id_municipio, t] as const]; }));
+  const cortes = quantis([...taxa.values()], 5);
+  return municipios.flatMap((m) => { const t = taxa.get(m.id_municipio); return t == null ? [] : [{ ibge: m.cod_ibge, classe: `q${classe(t, cortes)}` }]; });
+}
+
+/**
+ * Correlação, município a município, entre um indicador do Censo e a abstenção da eleição do ano. Cada eleição usa o
+ * Censo dela (decisão 11: 2008 a 2012 com o de 2010, 2020 a 2024 com o de 2022); fora desses anos, null.
+ */
+export function indicadorXAbstencao(participacao: LinhaParticipacao[], indicadores: LinhaIndicador[], ano: number, chave: string): { r: number; n: number; ano: number; censo: number } | null {
+  const censo = censoDoAno(ano);
+  if (censo === undefined) return null;
+  const ind = indicadoresPorMunicipio(indicadores, censo);
+  const pares = participacao.filter((l) => l.ano === ano).flatMap((l) => {
+    const x = ind.get(l.id_municipio)?.[chave], y = taxaDe(l);
+    return x == null || y == null ? [] : [{ x, y }];
+  });
+  const r = correlacao(pares);
+  return r === null ? null : { r, n: pares.length, ano, censo };
+}
+
+/** A abstenção de cada estado no ano (somas antes da divisão), em ordem de sigla. */
+export function abstencaoPorEstado(participacao: LinhaParticipacao[], municipios: LinhaMunicipio[], ano: number): { uf: string; taxa: number }[] {
+  const uf = new Map(municipios.map((m) => [m.id_municipio, m.uf]));
+  const porUf = new Map<string, LinhaParticipacao[]>();
+  for (const l of participacao) {
+    const u = uf.get(l.id_municipio);
+    if (l.ano !== ano || !u) continue;
+    if (!porUf.has(u)) porUf.set(u, []);
+    porUf.get(u)!.push(l);
+  }
+  return [...porUf.entries()].sort((a, b) => a[0].localeCompare(b[0])).flatMap(([u, ls]) => {
+    const t = somarParticipacao(ls);
+    return t.aptos > 0 ? [{ uf: u, taxa: t.taxa }] : [];
+  });
+}
+
+/** Distância entre o estado com mais e o com menos abstenção (em pontos de 0 a 1). */
+export function distanciaEstados(estados: { taxa: number }[]): number | null {
+  return estados.length < 2 ? null : Math.max(...estados.map((e) => e.taxa)) - Math.min(...estados.map((e) => e.taxa));
+}
+
+// ---------- P1: custo da cadeira (q1, tabela custo) ----------
+
+export interface LinhaCusto { ano: number; cargo: string; uf: string | null; vagas: number; gasto_total: number }
+
+/** Gasto de todas as campanhas ao cargo ÷ vagas, nos seis estados (só as linhas por estado, para não somar duas vezes). */
+export function custoPorVaga(linhas: LinhaCusto[], ano: number, cargo: string): { gasto: number; vagas: number; porVaga: number } | null {
+  let gasto = 0, vagas = 0;
+  for (const l of linhas) if (l.ano === ano && l.cargo === cargo && l.uf) { gasto += Number(l.gasto_total); vagas += Number(l.vagas); }
+  return vagas > 0 ? { gasto, vagas, porVaga: gasto / vagas } : null;
+}
+
+/** O custo por vaga de cada cargo na eleição mais recente dele que tenha dados, do mais barato ao mais caro. */
+export function custosRecentes(linhas: LinhaCusto[], cargos: string[]): { cargo: string; ano: number; porVaga: number; vagas: number }[] {
+  return cargos.flatMap((cargo) => {
+    const anos = [...new Set(linhas.filter((l) => l.cargo === cargo && l.uf).map((l) => l.ano))].sort((a, b) => b - a);
+    for (const ano of anos) {
+      const c = custoPorVaga(linhas, ano, cargo);
+      if (c) return [{ cargo, ano, porVaga: c.porVaga, vagas: c.vagas }];
+    }
+    return [];
+  }).sort((a, b) => a.porVaga - b.porVaga);
+}
+
+// ---------- P2: patrimônio × sucesso (q2, tabela pat_decis) ----------
+
+export interface LinhaDecil { ano: number; cargo: string; uf: string | null; tinha_cargo: boolean; decil: number; candidatos: number; eleitos: number }
+export interface Degrau { decil: number; candidatos: number; eleitos: number; taxa: number }
+
+/**
+ * A escada da pergunta 2 nos seis estados: em cada décimo do patrimônio (1 = os 10% que declararam menos bens na própria
+ * disputa, 10 = os 10% que declararam mais), quantos se elegeram. Os décimos já vêm calculados dentro de cada disputa;
+ * aqui só se somam estados e os dois grupos (com e sem quem já tinha o cargo). Decil 0 = não declarou bens.
+ */
+export function escadaPatrimonio(linhas: LinhaDecil[], ano: number, cargo: string, semCargo = false): { semBens: Degrau | null; degraus: Degrau[] } {
+  const soma = new Map<number, { candidatos: number; eleitos: number }>();
+  for (const l of linhas) {
+    if (l.ano !== ano || l.cargo !== cargo || (semCargo && l.tinha_cargo)) continue;
+    const s = soma.get(l.decil) ?? { candidatos: 0, eleitos: 0 };
+    s.candidatos += Number(l.candidatos); s.eleitos += Number(l.eleitos);
+    soma.set(l.decil, s);
+  }
+  const degrau = (decil: number): Degrau | null => {
+    const s = soma.get(decil);
+    return s && s.candidatos > 0 ? { decil, ...s, taxa: s.eleitos / s.candidatos } : null;
+  };
+  return { semBens: degrau(0), degraus: Array.from({ length: 10 }, (_, i) => degrau(i + 1)).filter((d): d is Degrau => d !== null) };
+}
+
+/** O degrau de um décimo (ou posição), se existir. */
+export function degrauDe(degraus: Degrau[], n: number): Degrau | null {
+  return degraus.find((d) => d.decil === n) ?? null;
+}
+
+/** A tabela pat_posicoes da q2: disputas de um eleito só, por posição no patrimônio (1 = o mais rico, 4 = 4º ou abaixo, 0 = sem bens). */
+export interface LinhaPosicao { ano: number; cargo: string; uf: string | null; reeleicao: boolean; posicao: number; candidatos: number; eleitos: number }
+
+/**
+ * Prefeito (e outros cargos de um eleito só): em quantas de cada 100 vezes venceu o candidato que era o mais rico da
+ * disputa, o 2º, o 3º, o 4º ou abaixo, e quem não declarou bens. Somam-se os estados. semReeleicao = só as disputas sem
+ * ninguém tentando a reeleição. O campo `decil` do Degrau guarda a posição (0 a 4).
+ */
+export function vitoriasPorPosicao(linhas: LinhaPosicao[], ano: number, cargo: string, semReeleicao = false): { semBens: Degrau | null; degraus: Degrau[] } {
+  const soma = new Map<number, { candidatos: number; eleitos: number }>();
+  for (const l of linhas) {
+    if (l.ano !== ano || l.cargo !== cargo || (semReeleicao && l.reeleicao)) continue;
+    const s = soma.get(l.posicao) ?? { candidatos: 0, eleitos: 0 };
+    s.candidatos += Number(l.candidatos); s.eleitos += Number(l.eleitos);
+    soma.set(l.posicao, s);
+  }
+  const degrau = (posicao: number): Degrau | null => {
+    const s = soma.get(posicao);
+    return s && s.candidatos > 0 ? { decil: posicao, ...s, taxa: s.eleitos / s.candidatos } : null;
+  };
+  return { semBens: degrau(0), degraus: [1, 2, 3, 4].map(degrau).filter((d): d is Degrau => d !== null) };
+}
+
+/** Quantas vezes a taxa do décimo mais rico é a do menos rico (com bens); null sem os dois ou com zero embaixo. */
+export function vezesTopoBase(degraus: Degrau[]): number | null {
+  const base = degraus.find((d) => d.decil === 1), topo = degraus.find((d) => d.decil === 10);
+  return base && topo && base.taxa > 0 ? topo.taxa / base.taxa : null;
+}
+
+// ---------- P8: público × privado (q8, tabelas fontes e medianas) ----------
+
+export interface LinhaFontes {
+  ano: number; cargo: string; eleito: boolean; fundo_eleitoral: number; fundo_partidario: number;
+  doacoes_pessoas: number; recursos_proprios: number; outros_privados: number;
+}
+export interface Fundos { publico: number; privado: number; parte: number }
+
+/** De onde veio o dinheiro de eleitos e de não eleitos na eleição (todos os cargos): a parte dos fundos públicos. */
+export function fundosPorGrupo(linhas: LinhaFontes[], ano: number): { eleitos: Fundos; naoEleitos: Fundos } | null {
+  const g = { eleitos: { publico: 0, privado: 0 }, naoEleitos: { publico: 0, privado: 0 } };
+  for (const l of linhas) {
+    if (l.ano !== ano) continue;
+    const alvo = l.eleito ? g.eleitos : g.naoEleitos;
+    alvo.publico += Number(l.fundo_eleitoral) + Number(l.fundo_partidario);
+    alvo.privado += Number(l.doacoes_pessoas) + Number(l.recursos_proprios) + Number(l.outros_privados);
+  }
+  const fechar = (x: { publico: number; privado: number }): Fundos => ({ ...x, parte: x.publico + x.privado > 0 ? x.publico / (x.publico + x.privado) : 0 });
+  if (g.eleitos.publico + g.eleitos.privado + g.naoEleitos.publico + g.naoEleitos.privado === 0) return null;
+  return { eleitos: fechar(g.eleitos), naoEleitos: fechar(g.naoEleitos) };
+}
+
+export interface LinhaMedianaQ8 { ano: number; cargo: string; uf: string | null; eleito: boolean; mediana_total: number; mediana_publico: number; mediana_privado: number }
+export interface Tipico { total: number; publico: number; privado: number }
+
+/** O candidato típico (mediana) eleito e não eleito do cargo nos seis estados juntos, e quantas vezes um é o outro. */
+export function tipicosDoCargo(linhas: LinhaMedianaQ8[], ano: number, cargo: string): { eleito: Tipico; naoEleito: Tipico; vezes: number | null } | null {
+  const pega = (eleito: boolean) => linhas.find((l) => l.ano === ano && l.cargo === cargo && l.uf == null && l.eleito === eleito);
+  const e = pega(true), n = pega(false);
+  if (!e || !n) return null;
+  const t = (l: LinhaMedianaQ8): Tipico => ({ total: Number(l.mediana_total), publico: Number(l.mediana_publico), privado: Number(l.mediana_privado) });
+  return { eleito: t(e), naoEleito: t(n), vezes: Number(n.mediana_total) > 0 ? Number(e.mediana_total) / Number(n.mediana_total) : null };
+}
+
+// ---------- P9: propaganda (q9, tabela geral) ----------
+
+export interface LinhaPropaganda { ano: number; cargo: string; uf: string | null; grupo: string; soma_centavos: number; despesas_centavos: number }
+export type TipoPropaganda = "fisica" | "audiovisual" | "digital" | "resto";
+export const ROTULO_PROPAGANDA: Record<TipoPropaganda, string> = {
+  fisica: "Impresso e de rua", audiovisual: "Rádio, TV e vídeo", digital: "Internet", resto: "Outros gastos da campanha",
+};
+/** Os tipos como aparecem no meio de uma frase ("R$ 33 foram para propaganda impressa e de rua"). */
+export const PROPAGANDA_NA_FRASE: Record<Exclude<TipoPropaganda, "resto">, string> = {
+  fisica: "propaganda impressa e de rua", audiovisual: "rádio, TV e vídeo", digital: "internet",
+};
+
+/** Os três tipos de propaganda do maior para o menor, sem "outros gastos": a manchete destaca o que levou mais. */
+export function propagandaEmOrdem<T extends { tipo: TipoPropaganda; de100: number }>(partes: T[]): (T & { tipo: Exclude<TipoPropaganda, "resto"> })[] {
+  return partes.filter((p): p is T & { tipo: Exclude<TipoPropaganda, "resto"> } => p.tipo !== "resto").sort((a, b) => b.de100 - a.de100);
+}
+
+/**
+ * De cada R$ 100 que as campanhas do cargo gastaram (seis estados juntos), quanto foi para cada tipo de propaganda e
+ * quanto para o resto. Os quatro números somam 100.
+ */
+export function propagandaDe100(linhas: LinhaPropaganda[], ano: number, cargo: string): { tipo: TipoPropaganda; de100: number; parte: number }[] | null {
+  const doCargo = linhas.filter((l) => l.ano === ano && l.cargo === cargo && l.uf == null);
+  const total = doCargo.length ? Number(doCargo[0].despesas_centavos) : 0;
+  if (total <= 0) return null;
+  const valor = (g: string) => doCargo.filter((l) => l.grupo === `propaganda_${g}`).reduce((s, l) => s + Number(l.soma_centavos), 0);
+  const tipos: TipoPropaganda[] = ["fisica", "audiovisual", "digital"];
+  const brutos = tipos.map(valor);
+  const resto = Math.max(0, total - brutos.reduce((s, v) => s + v, 0));
+  const todos = [...brutos, resto];
+  const inteiros = maioresRestos(todos);
+  return [...tipos, "resto" as const].map((tipo, i) => ({ tipo, de100: inteiros[i], parte: todos[i] / total }));
+}
+
+// ---------- P5: voto de legenda (q5, tabela legenda) ----------
+
+/** A parte dos votos dada só ao partido (legenda ÷ legenda + nominais) em cada eleição, nos seis estados. */
+export function legendaPorAno(linhas: LinhaLegenda[]): { ano: number; parte: number; legenda: number; municipal: boolean }[] {
+  const soma = new Map<number, { leg: number; tot: number }>();
+  for (const l of linhas) {
+    const s = soma.get(l.ano) ?? { leg: 0, tot: 0 };
+    s.leg += Number(l.votos_legenda); s.tot += Number(l.votos_legenda) + Number(l.votos_nominais);
+    soma.set(l.ano, s);
+  }
+  return [...soma.entries()].sort((a, b) => a[0] - b[0]).filter(([, s]) => s.tot > 0)
+    .map(([ano, s]) => ({ ano, parte: s.leg / s.tot, legenda: s.leg, municipal: ano % 4 === 0 }));
+}
+
+// ---------- Legislativo: renovação (legislativo, tabela cadeiras) ----------
+
+export const ORDEM_RENOVACAO: Renovacao[] = ["reeleito", "ja_eleito", "estreante"];
+
+/** As cadeiras da casa nos seis estados, contadas por renovação, e a lista na ordem dos blocos (para o hemiciclo). */
+export function renovacaoDaCasa(linhas: LinhaCadeira[], ano: number, casa: Casa): { total: number; contagem: Record<Renovacao, number>; ordem: Renovacao[] } {
+  const contagem: Record<Renovacao, number> = { reeleito: 0, ja_eleito: 0, estreante: 0 };
+  for (const l of linhas) if (l.ano === ano && l.casa === casa && contagem[l.renovacao] !== undefined) contagem[l.renovacao] += 1;
+  const ordem = ORDEM_RENOVACAO.flatMap((r) => Array<Renovacao>(contagem[r]).fill(r));
+  return { total: ordem.length, contagem, ordem };
+}
+
+// ---------- P10: carreira (q10, tabela permanencia) ----------
+
+export interface LinhaPermanencia { turma: number; anos_desde_estreia: number; estreou_eleito: boolean; n_turma: number; ainda_candidato: number; ainda_eleito: number }
+export interface PontoCarreira { anos: number; candidato: number; eleito: number }
+
+/**
+ * Quantos da turma de estreia ainda disputavam (e ainda se elegiam) N anos depois, separando quem estreou eleito de
+ * quem não. Soma estados e gêneros.
+ */
+export function curvaCarreira(linhas: LinhaPermanencia[], turma: number): { eleitos: PontoCarreira[]; naoEleitos: PontoCarreira[]; nEleitos: number; nNao: number } {
+  const curva = (estreou: boolean) => {
+    const m = new Map<number, { n: number; c: number; e: number }>();
+    for (const l of linhas) {
+      if (l.turma !== turma || l.estreou_eleito !== estreou) continue;
+      const s = m.get(l.anos_desde_estreia) ?? { n: 0, c: 0, e: 0 };
+      s.n += Number(l.n_turma); s.c += Number(l.ainda_candidato); s.e += Number(l.ainda_eleito);
+      m.set(l.anos_desde_estreia, s);
+    }
+    const pts = [...m.entries()].sort((a, b) => a[0] - b[0]).filter(([, s]) => s.n > 0)
+      .map(([anos, s]) => ({ anos, candidato: s.c / s.n, eleito: s.e / s.n }));
+    return { pts, n: m.get(0)?.n ?? 0 };
+  };
+  const e = curva(true), n = curva(false);
+  return { eleitos: e.pts, naoEleitos: n.pts, nEleitos: e.n, nNao: n.n };
+}
+
+/** O ponto da curva mais perto de N anos (as turmas pares e ímpares não caem sempre no mesmo ano). */
+export const pontoEm = (pts: PontoCarreira[], anos: number) =>
+  pts.length ? pts.reduce((m, p) => (Math.abs(p.anos - anos) < Math.abs(m.anos - anos) ? p : m)) : null;
+
+// ---------- P4: instrução (q4) ----------
+
+/** Os quatro graus de instrução dos eleitos (prefeito e vereador) do ano ao lado dos da população de 18 anos ou mais. */
+export function instrucaoComparada(eleitos: LinhaEleitosInstrucao[], populacao: LinhaPopulacaoInstrucao[], ano: number): { eleitos: number[]; populacao: number[]; nEleitos: number } | null {
+  const pe = perfilEleitos(eleitos, { ano }), pp = perfilPopulacao(populacao);
+  if (!pe.total || !pp.total) return null;
+  return { eleitos: partes(pe), populacao: partes(pp), nEleitos: pe.total };
+}
+
+// ---------- P6: idade (vies: eleitorado e votados) ----------
+
+/** Idade média e partes de jovens (16 a 29) e idosos (60 ou mais) do eleitorado dos seis estados, eleição a eleição. */
+export function idadeDoEleitorado(eleitorado: LinhaEleitorado[]): { ano: number; media: number; jovens: number; idosos: number }[] {
+  const dados = { eleitorado, populacao: [] };
+  const anos = [...new Set(eleitorado.map((l) => l.ano))].sort((a, b) => a - b);
+  return anos.flatMap((ano) => {
+    const media = medirIdade("eleitorado", dados, ano, "media"), jovens = medirIdade("eleitorado", dados, ano, "jovens"), idosos = medirIdade("eleitorado", dados, ano, "idosos");
+    return media === null || jovens === null || idosos === null ? [] : [{ ano, media, jovens, idosos }];
+  });
+}
+
+/** Correlação, município a município, entre a idade média do eleitorado e a dos candidatos votados no cargo. */
+export function idadeXVotados(eleitorado: LinhaEleitorado[], votados: LinhaVotados[], ano: number, cargo: string): { r: number; n: number } | null {
+  const xs = idadePorMunicipio("eleitorado", { eleitorado, populacao: [] }, ano, "media");
+  const ys = votadosPorMunicipio(votados, ano, cargo);
+  const pares = parear(xs, ys, [...xs.keys()]);
+  const r = correlacao(pares);
+  return r === null ? null : { r, n: pares.length };
+}
+
+/** A correlação em palavras neutras, para as duas idades. */
+export function lerRelacao(r: number): string {
+  const f = Math.abs(r);
+  if (f < 0.1) return "quase nenhuma relação";
+  return `relação ${f < 0.3 ? "fraca" : f < 0.5 ? "moderada" : "forte"}`;
+}
+
+// ---------- P7: viés (vies, tabela vies) ----------
+
+/** A linha do tempo do viés dos votos nos seis estados para os cargos proporcionais (deputado federal e vereador). */
+export function viesProporcionais(linhas: LinhaVies[]): { cargo: string; chave: ChaveCargo; pontos: { ano: number; score: number }[] }[] {
+  return (["dep-federal", "vereador"] as const).map((chave) => ({
+    chave, cargo: chave === "dep-federal" ? "Deputado federal" : "Vereador",
+    pontos: serieVies(linhas, chave).map(({ ano, score }) => ({ ano, score })),
+  })).filter((s) => s.pontos.length > 0);
+}
+
+/** O score com sinal, como o Legislativo escreve: "+13,8", "−5,5". */
+export function fmtScore(v: number): string {
+  const n = Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return v > 0.05 ? `+${n}` : v < -0.05 ? `−${n}` : n;
+}
+
+/** O ano mais recente em que o cargo aparece nas linhas (cada pergunta mostra a eleição mais nova que tem). */
+export function ultimoAnoDo(linhas: { ano: number; cargo: string }[], cargo: string): number | null {
+  let maior: number | null = null;
+  for (const l of linhas) if (l.cargo === cargo && (maior === null || l.ano > maior)) maior = l.ano;
+  return maior;
+}
+
+/**
+ * O último ano em que o cargo tem os estados todos (um cargo só com a linha nacional, sem estado ou "BR", como
+ * presidente, conta como completo). É o recorte padrão das seções da página inicial: a manchete fala de uma eleição inteira.
+ */
+export function ultimoAnoCompleto(linhas: { ano: number; cargo?: string; uf?: string | null }[], ufs: string[], cargo?: string): number | null {
+  const porAno = new Map<number, Set<string>>();
+  for (const l of linhas) {
+    if (cargo !== undefined && l.cargo !== cargo) continue;
+    const s = porAno.get(l.ano) ?? new Set<string>();
+    s.add(l.uf ?? "BR");
+    porAno.set(l.ano, s);
+  }
+  let maior: number | null = null;
+  // a linha nacional só basta quando o cargo não tem linhas por estado (presidente); um total ao lado dos estados não completa nada
+  for (const [ano, s] of porAno) if (((s.size === 1 && s.has("BR")) || ufs.every((u) => s.has(u))) && (maior === null || ano > maior)) maior = ano;
+  return maior;
+}
+
+/** Um pedaço da manchete; `destaque` é o trecho marcado (o número principal). */
+export interface Trecho { texto: string; destaque: boolean }
+
+/**
+ * Preenche o modelo de manchete de metodologia.ts: {chave} vira o valor e **…** marca o destaque. Devolve null se faltar
+ * algum valor: melhor não mostrar a frase do que mostrar uma frase com um buraco.
+ */
+export function preencher(modelo: string, valores: Record<string, string | number | null | undefined>): Trecho[] | null {
+  let faltou = false;
+  const cheio = modelo.replace(/\{(\w+)\}/g, (_, k: string) => {
+    const v = valores[k];
+    if (v === undefined || v === null || v === "") { faltou = true; return ""; }
+    return String(v);
+  });
+  if (faltou) return null;
+  return cheio.split("**").map((texto, i) => ({ texto, destaque: i % 2 === 1 })).filter((t) => t.texto !== "");
+}
+
+/** Os anos que aparecem nas linhas (só as do cargo, se ele for dado), do mais antigo ao mais novo. */
+export function anosDe(linhas: { ano: number; cargo?: string }[], cargo?: string): number[] {
+  return [...new Set(linhas.filter((l) => cargo === undefined || l.cargo === cargo).map((l) => l.ano))].sort((a, b) => a - b);
+}
+
+// ---------- os achados mais fortes de P1, P8 e do plenário ----------
+
+/** O gasto por vaga do cargo em cada eleição com dados (seis estados), do mais antigo ao mais novo. */
+export function custoNoTempo(linhas: LinhaCusto[], cargo: string): { ano: number; porVaga: number }[] {
+  const anos = [...new Set(linhas.filter((l) => l.cargo === cargo && l.uf).map((l) => l.ano))].sort((a, b) => a - b);
+  return anos.flatMap((ano) => { const c = custoPorVaga(linhas, ano, cargo); return c ? [{ ano, porVaga: c.porVaga }] : []; });
+}
+
+/**
+ * Tabela `sucesso` da q8: em cada disputa, quem recebeu dinheiro público é dividido em quatro grupos de tamanho
+ * aproximado, do que recebeu menos (1) ao que recebeu mais (4); 0 = não recebeu dinheiro público; −1 = sem prestação
+ * de contas final (valor desconhecido).
+ */
+export interface LinhaSucessoQ8 { ano: number; cargo: string; uf: string | null; faixa: number; candidaturas: number; eleitos: number }
+export interface FaixaSucesso { faixa: number; candidaturas: number; eleitos: number; taxa: number }
+
+/** A taxa de eleição em cada faixa de dinheiro público, nos seis estados (somas dos estados; sem a faixa −1). */
+export function sucessoPorFaixa(linhas: LinhaSucessoQ8[], ano: number, cargo: string): FaixaSucesso[] {
+  const soma = new Map<number, { candidaturas: number; eleitos: number }>();
+  for (const l of linhas) {
+    if (l.ano !== ano || l.cargo !== cargo || !l.uf || l.faixa < 0) continue;
+    const s = soma.get(l.faixa) ?? { candidaturas: 0, eleitos: 0 };
+    s.candidaturas += Number(l.candidaturas); s.eleitos += Number(l.eleitos);
+    soma.set(l.faixa, s);
+  }
+  return [...soma.entries()].sort((a, b) => a[0] - b[0]).filter(([, s]) => s.candidaturas > 0)
+    .map(([faixa, s]) => ({ faixa, ...s, taxa: s.eleitos / s.candidaturas }));
+}
+
+/** A maior taxa entre os grupos abaixo do topo (faixas 0 a 3): "no máximo N de cada 100". */
+export const maiorForaDoTopo = (faixas: FaixaSucesso[]) => {
+  const fora = faixas.filter((f) => f.faixa < 4);
+  return fora.length ? Math.max(...fora.map((f) => f.taxa)) : null;
+};
+
+/** A parte de estreantes entre as cadeiras da casa (seis estados) em cada ano. */
+export function estreantesPorAno(linhas: LinhaCadeira[], casa: Casa): { ano: number; total: number; estreantes: number; parte: number }[] {
+  const anos = [...new Set(linhas.filter((l) => l.casa === casa).map((l) => l.ano))].sort((a, b) => a - b);
+  return anos.flatMap((ano) => {
+    const r = renovacaoDaCasa(linhas, ano, casa);
+    return r.total ? [{ ano, total: r.total, estreantes: r.contagem.estreante, parte: r.contagem.estreante / r.total }] : [];
+  });
+}
+
+/** Se a série cai a cada passo (para escrever "cada vez menos" só quando for verdade). */
+export const sempreCaindo = (serie: { parte: number }[]) => serie.length > 1 && serie.every((p, i) => i === 0 || p.parte < serie[i - 1].parte);
+
+// ---------- P1 justa: o custo por porte da cidade e por eleitor ----------
+
+/** Percentil q (0 a 1) pelo posto mais próximo; null sem valores. */
+export function percentil(valores: number[], q: number): number | null {
+  if (!valores.length) return null;
+  const v = [...valores].sort((a, b) => a - b);
+  return v[Math.min(v.length - 1, Math.max(0, Math.ceil(q * v.length) - 1))];
+}
+
+export type CargoMunicipal = "Prefeito" | "Vereador";
+
+/**
+ * O custo de um cargo municipal em cidades do mesmo porte (faixas de eleitorado de PORTES, as do mapa). Em cada faixa,
+ * o valor típico (mediana) das cidades: o gasto de todas as campanhas ao cargo por vaga e por eleitor apto, e a faixa
+ * em que fica a maioria das cidades no gasto por eleitor (do 10º ao 90º percentil). Entram só cidades com gasto
+ * declarado, eleitorado e vagas.
+ */
+export interface CustoPorte { chave: string; rotulo: string; cidades: number; porVaga: number; porEleitor: number; p10: number; p90: number }
+
+export function custoPorPorte(linhas: Pick<LinhaResumo, "ano" | "eleitorado" | "prefeito_gasto" | "vereador_gasto" | "vereador_vagas">[], ano: number, cargo: CargoMunicipal): CustoPorte[] {
+  const grupos = new Map<string, { vaga: number[]; eleitor: number[] }>();
+  for (const l of linhas) {
+    const eleitorado = Number(l.eleitorado ?? 0);
+    const gasto = Number(cargo === "Prefeito" ? l.prefeito_gasto : l.vereador_gasto);
+    const vagas = cargo === "Prefeito" ? 1 : Number(l.vereador_vagas);
+    const porte = porteDe(eleitorado);
+    if (l.ano !== ano || !porte || !(gasto > 0) || !(vagas > 0)) continue;
+    const g = grupos.get(porte.chave) ?? { vaga: [], eleitor: [] };
+    g.vaga.push(gasto / vagas); g.eleitor.push(gasto / eleitorado);
+    grupos.set(porte.chave, g);
+  }
+  return PORTES.flatMap((p) => {
+    const g = grupos.get(p.chave);
+    if (!g) return [];
+    return [{ chave: p.chave, rotulo: p.rotulo, cidades: g.vaga.length, porVaga: mediana(g.vaga)!, porEleitor: mediana(g.eleitor)!, p10: percentil(g.eleitor, 0.1)!, p90: percentil(g.eleitor, 0.9)! }];
+  });
+}
+
+/** A menor e a maior faixa de porte, e quantas vezes a vaga da maior custa a da menor. */
+export function contrastePortes(faixas: CustoPorte[]): { menor: CustoPorte; maior: CustoPorte; vezesVaga: number } | null {
+  if (faixas.length < 2) return null;
+  const menor = faixas[0], maior = faixas[faixas.length - 1];
+  return menor.porVaga > 0 ? { menor, maior, vezesVaga: maior.porVaga / menor.porVaga } : null;
+}
+
+/**
+ * Deputados: o gasto de todas as campanhas ao cargo em cada estado, por vaga e por eleitor apto (os aptos do 1º turno da
+ * mesma eleição, do mapa.json). As vagas já crescem com a população do estado; o "por eleitor" tira o resto do tamanho.
+ */
+export function custoPorEstado(custo: LinhaCusto[], participacao: LinhaParticipacao[], municipios: LinhaMunicipio[], ano: number, cargo: string): { uf: string; porVaga: number; porEleitor: number }[] {
+  const uf = new Map(municipios.map((m) => [m.id_municipio, m.uf]));
+  const aptos = new Map<string, number>();
+  for (const l of participacao) {
+    const u = uf.get(l.id_municipio);
+    if (l.ano === ano && u) aptos.set(u, (aptos.get(u) ?? 0) + Number(l.aptos));
+  }
+  return custo.filter((l) => l.ano === ano && l.cargo === cargo && l.uf && Number(l.vagas) > 0 && (aptos.get(l.uf) ?? 0) > 0)
+    .map((l) => ({ uf: l.uf!, porVaga: Number(l.gasto_total) / Number(l.vagas), porEleitor: Number(l.gasto_total) / aptos.get(l.uf!)! }))
+    .sort((a, b) => a.porEleitor - b.porEleitor);
+}
+
+/** Os estados do recorte que não aparecem numa lista (para dizer o que ficou de fora, em vez de sumir calado). */
+export const faltando = (todos: string[], presentes: { uf: string }[]) => todos.filter((u) => !presentes.some((p) => p.uf === u));

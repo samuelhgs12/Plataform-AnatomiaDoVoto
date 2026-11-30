@@ -33,7 +33,7 @@ abstenção municipal é cruzada com o Censo. Não é fonte oficial; é um proje
 
 ## Operating Context
 
-- Rotas: `/` (mapa), `/candidatos` (listagem com filtros), `/candidato/[id]` (perfil), `/analises/*` (financiamento,
+- Rotas: `/` (as perguntas respondidas, porta de entrada), `/mapa` (o mapa), `/candidatos` (listagem com filtros), `/candidato/[id]` (perfil), `/analises/*` (financiamento,
   legenda, gastos, custo da cadeira; retenção e trocas a fazer), `/sobre` (fonte, escopo, leitura, privacidade).
 - Dados históricos e só leitura: Next.js 16 lê a API FastAPI (`/api/*`), e o mapa vem de JSON estático provisório.
 - Equipe de quatro pessoas, entregas em fases de cerca de seis semanas (`docs/TAREFAS.md`).
@@ -45,7 +45,7 @@ abstenção municipal é cruzada com o Censo. Não é fonte oficial; é um proje
 - Indicadores de cada Censo só são comparados com a eleição do ano dele e as municipais em volta: Censo 2010 (Atlas)
   com 2008, 2010 e 2012; Censo 2022 (IBGE, só os equivalentes aos do Atlas) com 2020, 2022 e 2024.
 - Sem foto de candidato (não há nos dados); avatar por iniciais.
-- O mapa é o centro da página inicial (decisão 9 em `docs/DECISOES.md`), a única decisão de desenho fechada.
+- O mapa é a porta de exploração (`/mapa`) e a página inicial responde às perguntas (decisão 9 em `docs/DECISOES.md`, revista em nov/2026).
 - Em aberto pela equipe: identidade visual, slug público, inclusão de vereador na listagem, biblioteca de gráficos,
   hospedagem.
 

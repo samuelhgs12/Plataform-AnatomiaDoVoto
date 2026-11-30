@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('mapa da abstenção: estado, município, indicador e ano', async ({ page }) => {
-  await page.goto('/', { waitUntil: 'networkidle' }); // o clique no mapa precisa da página hidratada (navegação sem recarregar)
+  await page.goto('/mapa', { waitUntil: 'networkidle' }); // o clique no mapa precisa da página hidratada (navegação sem recarregar)
   await expect(page.getByRole('heading', { name: 'Quem não foi votar em 2012' })).toBeVisible();
   const mapa = page.getByRole('group', { name: /nos seis estados/ });
   await expect(mapa.getByRole('link')).toHaveCount(6); // só os 6 estados do recorte são clicáveis
@@ -35,7 +35,7 @@ test('mapa da abstenção: estado, município, indicador e ano', async ({ page }
 });
 
 test('no Censo 2022 o menu só lista os equivalentes do IBGE e o IDHM pedido vira renda', async ({ page }) => {
-  await page.goto('/?ano=2024&uf=MG&cor=cruzar', { waitUntil: 'networkidle' });
+  await page.goto('/mapa?ano=2024&uf=MG&cor=cruzar', { waitUntil: 'networkidle' });
   const indicadores = page.locator('.submenu').getByRole('navigation', { name: 'Indicador do Censo 2022' });
   await expect(indicadores.getByRole('link')).toHaveCount(5);
   await expect(indicadores.getByRole('link', { name: 'IDHM' })).toHaveCount(0);
@@ -44,20 +44,20 @@ test('no Censo 2022 o menu só lista os equivalentes do IBGE e o IDHM pedido vir
 });
 
 test('cruzar abstenção com indicador pinta o mapa em 3 × 3', async ({ page }) => {
-  await page.goto('/?uf=ES&cor=cruzar');
+  await page.goto('/mapa?uf=ES&cor=cruzar');
   await expect(page.locator('.palco .mapa-abst .mun[class*=" b"]').first()).toBeVisible();
   await expect(page.locator('.palco .mapa-abst .mun[class*=" q"]')).toHaveCount(0);
 });
 
 test('parâmetros inválidos voltam ao padrão', async ({ page }) => {
-  await page.goto('/?ano=1900&uf=SP&ind=xyz&cor=cruzar');
+  await page.goto('/mapa?ano=1900&uf=SP&ind=xyz&cor=cruzar');
   await expect(page.getByRole('heading', { name: 'Quem não foi votar em 2012' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Os seis estados', level: 2 })).toBeVisible(); // SP fora do recorte
   await expect(page.locator('.palco .mapa-abst .mun')).toHaveCount(0);
 });
 
 test('lupa: a roda aproxima o estado e, no estado inteiro, rola a página', async ({ page }) => {
-  await page.goto('/?uf=RJ', { waitUntil: 'networkidle' });
+  await page.goto('/mapa?uf=RJ', { waitUntil: 'networkidle' });
   const mapa = page.locator('.palco .mapa-abst');
   const caixa = (await mapa.boundingBox())!;
   await page.mouse.move(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2);
@@ -71,7 +71,7 @@ test('lupa: a roda aproxima o estado e, no estado inteiro, rola a página', asyn
 
 // visão Candidato: dados reais da API (precisa da tabela votos_candidatura_municipio no banco)
 test('candidato: buscar um governador, ver o estado em zoom e virar a ficha', async ({ page }) => {
-  await page.goto('/?ver=candidato', { waitUntil: 'networkidle' });
+  await page.goto('/mapa?ver=candidato', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: 'Onde cada candidato teve votos' })).toBeVisible();
   await expect(page.locator('.palco .mapa-abst .mun')).toHaveCount(0);
 
@@ -97,7 +97,7 @@ test('candidato: buscar um governador, ver o estado em zoom e virar a ficha', as
 });
 
 test('candidato: presidente nos seis estados, zoom num estado e 2º turno', async ({ page }) => {
-  await page.goto('/?ver=candidato', { waitUntil: 'networkidle' });
+  await page.goto('/mapa?ver=candidato', { waitUntil: 'networkidle' });
   await page.getByRole('combobox', { name: 'Buscar candidato pelo nome' }).fill('lula');
   await page.getByRole('option', { name: /^Lula/ }).first().click();
   await expect(page.getByRole('heading', { name: /Onde Lula teve votos em 2022/ })).toBeVisible();
@@ -118,12 +118,12 @@ test('candidato: presidente nos seis estados, zoom num estado e 2º turno', asyn
 });
 
 test('candidato: parâmetros inválidos voltam à busca', async ({ page }) => {
-  await page.goto('/?ver=candidato&cand=999999999&campanha=999'); // id que nenhuma carga tem
+  await page.goto('/mapa?ver=candidato&cand=999999999&campanha=999'); // id que nenhuma carga tem
   await expect(page.getByRole('heading', { name: 'Onde cada candidato teve votos' })).toBeVisible();
 });
 
 test('menu do mapa: camadas de legenda e de comparação', async ({ page }) => {
-  await page.goto('/?uf=RJ', { waitUntil: 'networkidle' });
+  await page.goto('/mapa?uf=RJ', { waitUntil: 'networkidle' });
   const submenu = page.locator('.submenu');
   await expect(submenu).toHaveAttribute('open', ''); // no computador, o menu já vem aberto ao lado do mapa
   await expect(submenu.getByRole('navigation', { name: 'O que o mapa mostra' }).getByRole('link', { name: 'Camadas' })).toHaveAttribute('aria-current', 'true');
@@ -161,7 +161,7 @@ test('menu do mapa: camadas de legenda e de comparação', async ({ page }) => {
 });
 
 test('menu do mapa: fora dos anos do Censo, Comparativos explica e leva a um ano do Censo', async ({ page }) => {
-  await page.goto('/?ano=2018', { waitUntil: 'networkidle' });
+  await page.goto('/mapa?ano=2018', { waitUntil: 'networkidle' });
   await page.locator('.submenu').getByRole('link', { name: 'Comparar' }).click();
   await expect(page.getByText('Os indicadores do Censo só são comparados com as eleições em volta dele: 2008, 2010 e 2012 (Censo 2010) e 2020, 2022 e 2024 (Censo 2022).')).toBeVisible();
   await page.locator('.submenu').getByRole('link', { name: 'Ver 2012' }).click();
@@ -170,7 +170,7 @@ test('menu do mapa: fora dos anos do Censo, Comparativos explica e leva a um ano
 
 test('mini-mapa: aparece ao rolar até os números e volta ao mapa', async ({ page, browserName }) => {
   test.skip(browserName === 'firefox', 'sem animação ligada à rolagem, o Firefox não mostra o mini-mapa');
-  await page.goto('/?uf=RJ', { waitUntil: 'networkidle' });
+  await page.goto('/mapa?uf=RJ', { waitUntil: 'networkidle' });
   const mini = page.locator('.minimapa');
   await expect(mini).not.toBeInViewport(); // no topo, só o mapa grande está na tela
   await page.evaluate(() => window.scrollTo(0, innerHeight * 1.6));
@@ -182,7 +182,7 @@ test('mini-mapa: aparece ao rolar até os números e volta ao mapa', async ({ pa
 
 test('menu do mapa: numa tela baixa a lista rola por dentro do menu, não a página', async ({ page }) => {
   await page.setViewportSize({ width: 1536, height: 640 });
-  await page.goto('/?uf=RJ&cor=cruzar', { waitUntil: 'networkidle' });
+  await page.goto('/mapa?uf=RJ&cor=cruzar', { waitUntil: 'networkidle' });
   const lista = page.locator('.submenu-conteudo');
   expect(await lista.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true); // a lista não cabe: tem de rolar, não ser cortada
   const caixa = (await lista.boundingBox())!;
@@ -194,7 +194,7 @@ test('menu do mapa: numa tela baixa a lista rola por dentro do menu, não a pág
 });
 
 test('legenda do cruzamento 3 × 3 escreve os cortes de cada terço', async ({ page }) => {
-  await page.goto('/?uf=RJ&cor=cruzar');
+  await page.goto('/mapa?uf=RJ&cor=cruzar');
   const legenda = page.getByRole('img', { name: /^Cores: abstenção \(colunas: até \d+%/ });
   await expect(legenda).toBeVisible();
   await expect(legenda.locator('.bi-rot-x')).toHaveCount(3);
@@ -202,7 +202,7 @@ test('legenda do cruzamento 3 × 3 escreve os cortes de cada terço', async ({ p
 });
 
 test('painel: ficha fixa do município e mini-mapa indo até ele', async ({ page }) => {
-  await page.goto('/?uf=RJ&cor=cruzar', { waitUntil: 'networkidle' });
+  await page.goto('/mapa?uf=RJ&cor=cruzar', { waitUntil: 'networkidle' });
   await expect(page.getByRole('group', { name: /com mais e menos abstenção/ }).getByRole('link')).toHaveCount(8);
   await page.getByRole('combobox', { name: /^Município/ }).selectOption({ label: 'Petrópolis' });
   await expect(page).toHaveURL(/mun=\d+/);
@@ -214,10 +214,10 @@ test('painel: ficha fixa do município e mini-mapa indo até ele', async ({ page
 
 test('legenda: quem puxou quem, só com estado escolhido, com 2026 e coligações de 2018', async ({ page }) => {
   // sem estado, o bloco não aparece
-  await page.goto('/?ver=legenda&ano=2022');
+  await page.goto('/mapa?ver=legenda&ano=2022');
   await expect(page.getByRole('heading', { name: 'Quem puxou quem' })).toHaveCount(0);
 
-  await page.goto('/?ver=legenda&ano=2022&uf=MG&cargo=federal');
+  await page.goto('/mapa?ver=legenda&ano=2022&uf=MG&cargo=federal');
   const bloco = page.locator('.quem-puxou');
   await expect(bloco.getByRole('heading', { name: 'Quem puxou quem' })).toBeVisible();
   // cada puxador é uma linha da lista, com os puxados no nome acessível
@@ -229,6 +229,6 @@ test('legenda: quem puxou quem, só com estado escolhido, com 2026 e coligaçõe
 
   // 2026 está nos anos; em 2018 a lista é a coligação
   await expect(page.locator('.anos').getByRole('link', { name: /2026/ })).toBeVisible();
-  await page.goto('/?ver=legenda&ano=2018&uf=PE&cargo=federal');
+  await page.goto('/mapa?ver=legenda&ano=2018&uf=PE&cargo=federal');
   await expect(page.locator('.quem-puxou .cl-nome small', { hasText: 'coligação' }).first()).toBeVisible();
 });

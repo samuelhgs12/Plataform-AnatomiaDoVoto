@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-const PAGINAS = ['/', '/legislativo', '/sobre'];
+const PAGINAS = ['/', '/mapa', '/legislativo', '/sobre'];
 
 /** Opacidade de cada bloco que se revela; nenhum pode ficar escondido. */
 const opacidades = (page: Page) =>

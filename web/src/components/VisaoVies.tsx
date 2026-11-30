@@ -78,7 +78,7 @@ export async function VisaoVies({ menu, sp, municipios }: { menu: ReactNode; sp:
     const { uf: u, mun: m, ...resto } = nova;
     const ufN = u === undefined ? uf : u ?? undefined;
     const munN = u !== undefined && m === undefined ? undefined : m === undefined ? mun?.cod_ibge : m ?? undefined;
-    return `/?${paramsVies({ ...esc, ...resto }, { uf: ufN, mun: munN })}#mapa`;
+    return `/mapa?${paramsVies({ ...esc, ...resto }, { uf: ufN, mun: munN })}#mapa`;
   };
   const codsUf = uf ? municipios.filter((m) => m.uf === uf).map((m) => m.cod_ibge) : [];
   const codsTodos = municipios.map((m) => m.cod_ibge);

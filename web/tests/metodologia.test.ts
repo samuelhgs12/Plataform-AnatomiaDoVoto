@@ -110,3 +110,20 @@ describe("calculoMapaDinheiro", () => {
     expect(CALCULO_MAPA_DINHEIRO.some((t) => t.startsWith("Propaganda:"))).toBe(false);
   });
 });
+
+describe("manchete e contexto da página inicial", () => {
+  const comManchete = todas.filter((m) => m.manchete);
+  it("cada seção da página inicial tem manchete e no máximo uma frase de contexto", () => {
+    for (const id of ["mapa", "p1", "p2", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "legislativo"] as const) {
+      expect(METODOLOGIA[id].manchete, id).toBeTruthy();
+      const c = METODOLOGIA[id].contexto ?? "";
+      expect(c.split(/[.!?](\s|$)/).filter((x) => x.trim().length > 1).length, id).toBeLessThanOrEqual(1);
+    }
+  });
+  it("o destaque (**) abre e fecha, e a manchete cabe em ~35 palavras", () => {
+    for (const m of comManchete) for (const [chave, modelo] of Object.entries(m.manchete ?? {})) {
+      expect((modelo.match(/\*\*/g) ?? []).length % 2, `${m.id}.${chave}`).toBe(0);
+      expect(modelo.split(/\s+/).length, `${m.id}.${chave}`).toBeLessThanOrEqual(36);
+    }
+  });
+});

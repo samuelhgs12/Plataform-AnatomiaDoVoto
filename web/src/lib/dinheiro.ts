@@ -95,7 +95,7 @@ export const MEDIDAS_ANOS: Record<Tela, string[]> = {
 };
 export const abaDe = (tela: Tela): Aba => (tela === "publico" ? "publico" : "gasto");
 
-/** As eleições de cada pergunta: a 2 (patrimônio declarado) vai de 2006 a 2024; as de dinheiro de campanha, de 2018 em diante. */
+/** As eleições de cada pergunta: a 2 (patrimônio declarado) vai de 2006 a 2026; as de dinheiro de campanha, de 2018 em diante. */
 export const anosDoPintar = (pintar: string | undefined) => (pintar === "voto" ? ANOS_PATRIMONIO : ANOS_DINHEIRO);
 
 /**
@@ -148,7 +148,7 @@ export function hrefMapaDinheiro(
   if (n.pintar === "voto" && n.lista && n.lista !== "ricos" && listaDe(String(n.lista)) === n.lista) p.set("lista", String(n.lista));
   if (n.ord && n.ord !== "votos" && ORDENS_CANDIDATOS.some((o) => o.chave === n.ord)) p.set("ord", String(n.ord));
   if (n.quem === "eleitos") p.set("quem", "eleitos");
-  return `/?${p}#${ancora}`;
+  return `/mapa?${p}#${ancora}`;
 }
 
 /**

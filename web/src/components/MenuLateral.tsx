@@ -12,7 +12,8 @@ import { ThemeToggle } from "./ThemeToggle";
 export const CHAVE_MENU = "menu";
 
 const ITENS: { href: string; rotulo: string; icone: NomeIcone; ativo: (p: string) => boolean }[] = [
-  { href: "/", rotulo: "Mapa", icone: "mapa", ativo: (p) => p === "/" },
+  { href: "/", rotulo: "Início", icone: "inicio", ativo: (p) => p === "/" },
+  { href: "/mapa", rotulo: "Mapa", icone: "mapa", ativo: (p) => p.startsWith("/mapa") },
   { href: "/candidatos", rotulo: "Candidatos", icone: "candidatos", ativo: (p) => p.startsWith("/candidato") },
   { href: "/legislativo", rotulo: "Legislativo", icone: "plenario", ativo: (p) => p.startsWith("/legislativo") },
   { href: "/sobre", rotulo: "Sobre os dados", icone: "sobre", ativo: (p) => p === "/sobre" },
