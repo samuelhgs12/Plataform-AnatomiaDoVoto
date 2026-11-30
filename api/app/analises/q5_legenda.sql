@@ -11,8 +11,6 @@
 --   * exclusão automática: UF × ano × cargo sem nenhum voto nominal na base fica fora de todas as contas e vai para a
 --     tabela `exclusoes` (em 2026, o Amapá: votos de legenda e zero nominais)
 --   * sinalização, sem exclusão: partido × UF × ano em que a legenda supera os votos nominais (`ufs_legenda_maior`)
---   * grupo de viés pela nota do partido no ano (vies_partido, algoritmo bls9_cascata_v1, de −100 a +100):
---     esquerda abaixo de −20, centro de −20 a +20, direita acima de +20; sem nota, sem grupo
 
 CREATE OR REPLACE TEMP TABLE renomeado_q5l AS
 SELECT * FROM (VALUES ('PRB', 'REPUBLICANOS'), ('PR', 'PL'), ('PPS', 'CIDADANIA'), ('PATRI', 'PATRIOTA'),
@@ -44,17 +42,15 @@ SELECT v.*
 FROM votos_q5l v
 ANTI JOIN excluida_q5l x ON x.ano = v.ano AND x.cargo = v.cargo AND x.uf = v.uf;
 
--- um partido por número e ano: nome unificado e nota de viés (se houver mais de uma sigla no número, a maior nota)
+-- um partido por número e ano, com o nome unificado
 CREATE OR REPLACE TEMP TABLE partido_q5l AS
 SELECT v.ano, v.cargo, v.numero,
        max(coalesce(r.partido, p.sigla)) AS partido,
        sum(v.votos_legenda)  AS votos_legenda,
-       sum(v.votos_nominais) AS votos_nominais,
-       max(s.score)          AS score
+       sum(v.votos_nominais) AS votos_nominais
 FROM valido_q5l v
 JOIN partido p ON p.id_partido = v.id_partido
 LEFT JOIN renomeado_q5l r ON r.sigla = p.sigla
-LEFT JOIN vies_partido s ON s.id_partido = v.id_partido AND s.ano_eleicao = v.ano AND s.versao_algoritmo = 'bls9_cascata_v1'
 GROUP BY v.ano, v.cargo, v.numero;
 
 -------------------------------------------------------------------------------
@@ -68,7 +64,7 @@ COPY (
 ) TO 'q5l/serie.csv' (HEADER);
 
 -------------------------------------------------------------------------------
--- 2. partidos: ano x partido (deputado federal), com a nota, o grupo de viés e as UFs em que a legenda supera os nominais
+-- 2. partidos: ano x partido (deputado federal), com as UFs em que a legenda supera os nominais
 -------------------------------------------------------------------------------
 COPY (
     WITH sinal AS (
@@ -76,10 +72,7 @@ COPY (
         FROM (SELECT ano, cargo, numero, uf FROM valido_q5l GROUP BY ALL HAVING sum(votos_legenda) > sum(votos_nominais))
         GROUP BY ALL
     )
-    SELECT p.ano, p.cargo, p.numero, p.partido, p.votos_legenda, p.votos_nominais,
-           round(p.score, 2) AS score,
-           CASE WHEN p.score IS NULL THEN NULL WHEN p.score < -20 THEN 'esquerda' WHEN p.score <= 20 THEN 'centro' ELSE 'direita' END AS grupo,
-           s.ufs_legenda_maior
+    SELECT p.ano, p.cargo, p.numero, p.partido, p.votos_legenda, p.votos_nominais, s.ufs_legenda_maior
     FROM partido_q5l p
     LEFT JOIN sinal s USING (ano, cargo, numero)
     WHERE p.cargo = 'Deputado federal' AND p.votos_legenda + p.votos_nominais > 0
@@ -87,20 +80,7 @@ COPY (
 ) TO 'q5l/partidos.csv' (HEADER);
 
 -------------------------------------------------------------------------------
--- 3. grupos: ano x grupo de viés (deputado federal), legenda e nominais somados
--------------------------------------------------------------------------------
-COPY (
-    SELECT ano, cargo,
-           CASE WHEN score < -20 THEN 'esquerda' WHEN score <= 20 THEN 'centro' ELSE 'direita' END AS grupo,
-           sum(votos_legenda) AS votos_legenda, sum(votos_nominais) AS votos_nominais
-    FROM partido_q5l
-    WHERE cargo = 'Deputado federal' AND score IS NOT NULL
-    GROUP BY ALL
-    ORDER BY ano, grupo
-) TO 'q5l/grupos.csv' (HEADER);
-
--------------------------------------------------------------------------------
--- 4. exclusoes: UF × ano × cargo sem voto nominal na base, que ficaram fora das contas
+-- 3. exclusoes: UF × ano × cargo sem voto nominal na base, que ficaram fora das contas
 -------------------------------------------------------------------------------
 COPY (
     SELECT ano, cargo, uf, votos_legenda FROM excluida_q5l ORDER BY ano, cargo, uf

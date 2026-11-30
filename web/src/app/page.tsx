@@ -23,12 +23,12 @@ import type { LinhaEleitorado, LinhaVies } from "@/lib/vies";
 import { brl, brlCentavos, compacto, inteiro, pct, reais } from "@/lib/format";
 import type { LinhaResumo } from "@/lib/territorio";
 import {
-  barrasLegenda, cartaoEleitores, contrastePorte, destaqueLegenda, exclusoesPorAno, gruposLegenda, listaSinalizados, maiorProporcao, mancheteGrupos, serieLegendaP5, CARGO_P5, curvaCarreira, deCada100, eixoAbstencao, paresCrescimento, quaseIgual, seriesPorPorte, degrauDe, escadaPatrimonio, faltando, fmtScore, idadeDoEleitorado, instrucaoComparada,
+  cartaoEleitores, contrastePorte, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, serieLegendaP5, CARGO_P5, curvaCarreira, deCada100, eixoAbstencao, paresCrescimento, quaseIgual, seriesPorPorte, degrauDe, escadaPatrimonio, faltando, fmtScore, idadeDoEleitorado, instrucaoComparada,
   maiorForaDoTopo, ORDEM_SECOES, pontoEm, preencher, propagandaDe100, propagandaEmOrdem, PROPAGANDA_NA_FRASE, quintosDoAno, contrastePortes, custoPorEstado, custoPorPorte,
   estreantesPorAno, resumoAbstencao, sempreCaindo, serieAbstencaoSeis, sucessoPorFaixa, TECLAS, ultimoAnoCompleto, viesProporcionais,
   vitoriasPorPosicao,
   type CustoPorte, type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaPermanencia, type LinhaPosicao,
-  type LinhaEleitoresAdultos, type LinhaExclusaoLeg, type LinhaGrupoLeg, type LinhaPartidoLeg, type LinhaSerieLeg, type LinhaExemploEleitores, type LinhaPorte, type LinhaPropaganda, type LinhaSucessoQ8, type Trecho,
+  type LinhaEleitoresAdultos, type LinhaExclusaoLeg, type LinhaPartidoLeg, type LinhaSerieLeg, type LinhaExemploEleitores, type LinhaPorte, type LinhaPropaganda, type LinhaSucessoQ8, type Trecho,
 } from "@/lib/inicio";
 import "./inicio.css";
 
@@ -138,7 +138,7 @@ export default async function Inicio() {
     lerAnalise("q2", ["pat_decis", "pat_posicoes"]),
     lerAnalise("q8", ["sucesso"]),
     lerAnalise("q9", ["geral"]),
-    lerAnalise("q5_legenda", ["serie", "partidos", "grupos", "exclusoes"]),
+    lerAnalise("q5_legenda", ["serie", "partidos", "exclusoes"]),
     lerAnalise("legislativo", ["cadeiras", "sem_resultado"]),
     lerAnalise("q10", ["permanencia"]),
     lerAnalise("q4", ["eleitos", "populacao"]),
@@ -360,18 +360,15 @@ export default async function Inicio() {
   const partidosP5 = comoObjetos<LinhaPartidoLeg>(q5?.partidos);
   const anosP5 = [...new Set(partidosP5.filter((l) => l.cargo === CARGO_P5).map((l) => l.ano))].sort((a, b) => a - b);
   const ultimoP5 = anosP5.at(-1);
-  const gruposP5 = ultimoP5 !== undefined ? gruposLegenda(comoObjetos<LinhaGrupoLeg>(q5?.grupos), ultimoP5) : null;
-  const barrasP5 = anosP5.flatMap((ano) => { const b = barrasLegenda(partidosP5, ano); return b ? [{ ano, ...b }] : []; });
-  const escalaP5 = maiorProporcao(barrasP5);
+  const barrasP5 = anosP5.flatMap((ano) => { const b = fatiasLegenda(partidosP5, ano, 5); return b ? [{ ano, ...b }] : []; });
+  const escalaP5 = maiorFatia(barrasP5);
   const destaqueP5 = destaqueLegenda(partidosP5);
   const exclusoesP5 = exclusoesPorAno(comoObjetos<LinhaExclusaoLeg>(q5?.exclusoes), NOME_UF);
   const dep0 = serieP5.deputados[0], depN = serieP5.deputados.at(-1);
   const textoP5 = (chave: string, valores: Record<string, string | number | null | undefined> = {}) => preencher(METODOLOGIA.p5.cartao?.[chave] ?? "", valores);
-  const m5 = gruposP5 ? mancheteGrupos(gruposP5) : null;
-  const recP5: Recorte | null = m5 && dep0 && depN && ultimoP5 !== undefined ? {
+  const recP5: Recorte | null = dep0 && depN && ultimoP5 !== undefined ? {
     rotulo: "Legenda",
-    manchete: manchete("p5", m5.chave, { esq: m5.esq, centro: m5.centro, direita: m5.direita, cd: m5.centro, ano: ultimoP5 }),
-    contexto: <Trechos t={preencher(METODOLOGIA.p5.contexto ?? "", { antes: deCada100(dep0.valor), depois: deCada100(depN.valor), anoAntes: dep0.ano })} />,
+    manchete: manchete("p5", "padrao", { depois: deCada100(depN.valor), ano: depN.ano, antes: deCada100(dep0.valor), anoAntes: dep0.ano }),
     nota: exclusoesP5.length > 0 ? <>{exclusoesP5.map((e) => <Trechos key={e.ano} t={textoP5("exclusao", { lista: e.lista, ano: e.ano })} />)}</> : undefined,
     grafico: (
       <figure className="grafico grafico--compacto">
@@ -401,12 +398,12 @@ export default async function Inicio() {
                   conteudo: (
                     <>
                       <BarrasProporcao
-                        escala={escalaP5} media={b.media} mediaTexto={preencher(METODOLOGIA.p5.cartao?.media ?? "", { m: pct1(b.media) })?.map((t) => t.texto).join("") ?? ""}
-                        itens={b.itens.map((x) => ({ partido: x.partido, grupo: x.grupo, proporcao: x.proporcao, valor: pct1(x.proporcao), volume: `${compacto(x.legenda)} votos`, sinal: x.ufs.length > 0 }))}
-                        descricao={`Parte dos votos de cada partido dada só à legenda, deputado federal ${b.ano}, da maior para a menor (média de todos os partidos: ${pct1(b.media)}): ${b.itens.map((x) => `${x.partido}${x.grupo ? ` (${x.grupo})` : ""}, ${pct1(x.proporcao)}, ${inteiro(x.legenda)} votos de legenda${x.ufs.length ? ", sinalizado" : ""}`).join("; ")}.`}
+                        escala={escalaP5}
+                        itens={b.itens.map((x) => ({ partido: x.partido, proporcao: x.fatia, valor: pct1(x.fatia), volume: `${compacto(x.legenda)} votos · ${pct1(x.proporcao)} do partido`, sinal: x.ufs.length > 0 }))}
+                        descricao={`Fatia de cada partido no total de votos de legenda, deputado federal ${b.ano}, os cinco maiores (juntos, ${pct1(b.soma)}): ${b.itens.map((x) => `${x.partido}, ${pct1(x.fatia)} do total, ${inteiro(x.legenda)} votos de legenda, ${pct1(x.proporcao)} dos votos do partido${x.ufs.length ? ", sinalizado" : ""}`).join("; ")}.`}
                       />
                       <p className="bl-nota">
-                        <Trechos t={textoP5("piso")} />
+                        <Trechos t={textoP5("soma", { soma: deCada100(b.soma) })} />
                         {sinalizados && <>{" * "}<Trechos t={textoP5("sinalizados", { lista: sinalizados })} /></>}
                       </p>
                     </>
@@ -419,7 +416,6 @@ export default async function Inicio() {
         {destaqueP5 && (
           <aside className="caso" aria-labelledby="h-caso-p5">
             <h3 id="h-caso-p5"><Trechos t={textoP5("destaque", { partido: destaqueP5.partido, anoRef: destaqueP5.ref.ano, p: deCada100(destaqueP5.ref.proporcao), anoDepois: destaqueP5.depois.ano, q: deCada100(destaqueP5.depois.proporcao) })} /></h3>
-            {destaqueP5.grupo !== "esquerda" && <p><Trechos t={textoP5("corpo")} /></p>}
             <figure className="grafico">
               <LinhaTempo
                 todosValores largura={300} altura={150} formato={pct1} piso={0}

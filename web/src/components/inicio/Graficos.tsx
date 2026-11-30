@@ -423,28 +423,22 @@ export function BarrasExemplo({ itens, descricao }: { itens: { chave: string; va
 
 // ---------- P5: a parte do voto de cada partido que foi só para a legenda ----------
 
-const ROTULO_GRUPO: Record<string, string> = { esquerda: "esquerda", centro: "centro", direita: "direita" };
-
 /**
- * Uma barra por partido, da maior proporção para a menor, na mesma escala em todos os anos (`escala`). A cor é o grupo
- * de viés do partido (os tokens --vi-* do mapa), e o grupo também vem escrito na linha, para a cor não ser o único
- * código. A linha tracejada é a média de todos os partidos. Ao lado, a proporção e o volume de votos de legenda.
+ * Uma barra por partido, da maior para a menor, na mesma escala em todos os anos (`escala`), todas na mesma cor neutra:
+ * a ordem vem só dos dados. Ao lado, o valor da barra e um texto pequeno de apoio. Com `media`, uma linha tracejada a
+ * marca em todas as linhas.
  */
 export function BarrasProporcao({ itens, escala, media, mediaTexto, descricao }: {
-  itens: { partido: string; grupo: string | null; proporcao: number; valor: string; volume: string; sinal: boolean }[];
-  escala: number; media: number; mediaTexto: string; descricao: string;
+  itens: { partido: string; proporcao: number; valor: string; volume: string; sinal: boolean }[];
+  escala: number; media?: number; mediaTexto?: string; descricao: string;
 }) {
   return (
-    <div className="barras-legenda" role="img" aria-label={descricao} style={css({ "--m": media / escala })}>
-      <p className="bl-chaves" aria-hidden="true">
-        {Object.keys(ROTULO_GRUPO).map((g) => <span key={g} className={`g-${g}`}>{ROTULO_GRUPO[g]}</span>)}
-        <span className="bl-chave-media">{mediaTexto}</span>
-      </p>
+    <div className={`barras-legenda${media === undefined ? " sem-media" : ""}`} role="img" aria-label={descricao} style={css({ "--m": (media ?? 0) / escala })}>
+      {mediaTexto && <p className="bl-chaves" aria-hidden="true"><span className="bl-chave-media">{mediaTexto}</span></p>}
       <ol aria-hidden="true">
         {itens.map((b, k) => (
-          <li key={b.partido} className={`g-${b.grupo ?? "nd"}`} style={css({ "--p": b.proporcao / escala, "--i": k })}>
+          <li key={b.partido} style={css({ "--p": b.proporcao / escala, "--i": k })}>
             <b className="bl-sigla">{b.partido}{b.sinal && <sup>*</sup>}</b>
-            <span className="bl-grupo">{b.grupo ? ROTULO_GRUPO[b.grupo] : "sem nota"}</span>
             <span className="bl-trilho"><i /></span>
             <span className="bl-valor"><b>{b.valor}</b> <small>{b.volume}</small></span>
           </li>

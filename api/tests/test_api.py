@@ -419,16 +419,14 @@ def test_q3_abstencao_por_porte_e_eleitores_por_adulto(client):
 
 def test_q5_legenda_recorte_exclusoes_e_sinalizacao(client):
     dados = client.get("/api/analises/q5_legenda").json()
-    assert set(dados) == {"serie", "partidos", "grupos", "exclusoes"}
+    assert set(dados) == {"serie", "partidos", "exclusoes"}
     # o RJ de 2022 só tem voto de legenda: sai de todas as contas e é listado
     assert dados["exclusoes"]["linhas"] == [[2022, "Deputado federal", "RJ", 50]]
     # vereador nos anos municipais, deputado federal nos gerais; o estadual (eleição 7) não entra
     assert dados["serie"]["linhas"] == [[2020, "Vereador", 230, 2300], [2022, "Deputado federal", 500, 1100]]
-    # as barras são só de deputado federal, com a nota, o grupo e a UF em que a legenda supera os nominais
-    assert dados["partidos"]["colunas"] == ["ano", "cargo", "numero", "partido", "votos_legenda", "votos_nominais", "score", "grupo", "ufs_legenda_maior"]
-    assert dados["partidos"]["linhas"] == [[2022, "Deputado federal", 13, "PT", 400, 300, -69.11, "esquerda", "MG"],
-                                           [2022, "Deputado federal", 55, "PSD", 100, 800, 29.59, "direita", None]]
-    assert dados["grupos"]["linhas"] == [[2022, "Deputado federal", "direita", 100, 800], [2022, "Deputado federal", "esquerda", 400, 300]]
+    # as barras são só de deputado federal, com a UF em que a legenda supera os nominais
+    assert dados["partidos"]["colunas"] == ["ano", "cargo", "numero", "partido", "votos_legenda", "votos_nominais", "ufs_legenda_maior"]
+    assert dados["partidos"]["linhas"] == [[2022, "Deputado federal", 13, "PT", 400, 300, "MG"], [2022, "Deputado federal", 55, "PSD", 100, 800, None]]
 
 
 def test_q4_instrucao_dos_eleitos_e_da_populacao(client):

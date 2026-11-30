@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, ultimoAnoCompleto, preencher, propagandaEmOrdem, custosRecentes, deCada100, degrauDe, escadaPatrimonio, vitoriasPorPosicao, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
-  instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, propagandaDe100, indicadorXAbstencao, serieLegendaP5, gruposLegenda, mancheteGrupos, barrasLegenda, destaqueLegenda, exclusoesPorAno, listaSinalizados, maiorProporcao, secaoAtiva, CARGO_P5, seriesPorPorte, contrastePorte, eixoAbstencao, cartaoEleitores, paresCrescimento, quaseIgual, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
+  instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, propagandaDe100, indicadorXAbstencao, serieLegendaP5, barrasLegenda, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, secaoAtiva, CARGO_P5, seriesPorPorte, contrastePorte, eixoAbstencao, cartaoEleitores, paresCrescimento, quaseIgual, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
   renovacaoDaCasa, resumoAbstencao, serieAbstencaoSeis, TECLAS, tipicosDoCargo, vezesTopoBase, viesProporcionais,
   type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaPosicao, type LinhaFontes, type LinhaMedianaQ8, type LinhaPermanencia, type LinhaPropaganda,
 } from "../src/lib/inicio";
 import type { LinhaParticipacao, LinhaIndicador } from "../src/lib/abstencao";
-import type { LinhaEleitoresAdultos, LinhaExemploEleitores, LinhaPorte, SeriePorte, LinhaPartidoLeg, LinhaGrupoLeg, LinhaSerieLeg } from "../src/lib/inicio";
+import type { LinhaEleitoresAdultos, LinhaExemploEleitores, LinhaPorte, SeriePorte, LinhaPartidoLeg, LinhaSerieLeg } from "../src/lib/inicio";
 import type { LinhaLegenda } from "../src/lib/legenda";
 import type { LinhaCadeira } from "../src/lib/legislativo";
 import type { LinhaEleitorado, LinhaVies, LinhaVotados } from "../src/lib/vies";
@@ -136,34 +136,28 @@ describe("quaseIgual", () => {
 });
 
 describe("P5: um recorte só (deputado federal)", () => {
-  const lp = (o: Partial<LinhaPartidoLeg>): LinhaPartidoLeg => ({ ano: 2026, cargo: CARGO_P5, numero: 10, partido: "A", votos_legenda: 10, votos_nominais: 90, score: 0, grupo: "centro", ufs_legenda_maior: null, ...o });
+  const lp = (o: Partial<LinhaPartidoLeg>): LinhaPartidoLeg => ({ ano: 2026, cargo: CARGO_P5, numero: 10, partido: "A", votos_legenda: 10, votos_nominais: 90, ufs_legenda_maior: null, ...o });
   const partidos = [
     lp({ partido: "A", votos_legenda: 50, votos_nominais: 950 }),                    // 5%
-    lp({ partido: "B", votos_legenda: 120, votos_nominais: 880, grupo: "esquerda" }), // 12%
-    lp({ partido: "C", votos_legenda: 30, votos_nominais: 970, grupo: "direita" }),  // 3%
+    lp({ partido: "B", votos_legenda: 120, votos_nominais: 880 }), // 12%
+    lp({ partido: "C", votos_legenda: 30, votos_nominais: 970 }),  // 3%
     lp({ partido: "D", votos_legenda: 9, votos_nominais: 1 }),                       // 90%, mas com 10 votos
     lp({ partido: "B", cargo: "Deputado estadual", votos_legenda: 9000, votos_nominais: 1 }),
-    lp({ partido: "N", ano: 2022, votos_legenda: 170, votos_nominais: 830, grupo: "direita" }),   // 17% em 2022
-    lp({ partido: "N", votos_legenda: 29, votos_nominais: 971, grupo: "direita" }),              // 2,9% em 2026
+    lp({ partido: "N", ano: 2022, votos_legenda: 170, votos_nominais: 830 }),   // 17% em 2022
+    lp({ partido: "N", votos_legenda: 29, votos_nominais: 971 }),              // 2,9% em 2026
     lp({ partido: "S", ano: 2022, votos_legenda: 600, votos_nominais: 400, ufs_legenda_maior: "PE" }), // sinalizado
     lp({ partido: "S", votos_legenda: 10, votos_nominais: 990 }),
-    lp({ partido: "B", ano: 2022, votos_legenda: 100, votos_nominais: 900, grupo: "esquerda" }),
+    lp({ partido: "B", ano: 2022, votos_legenda: 100, votos_nominais: 900 }),
   ];
   it("barras ordenadas pela proporção, só os partidos com pelo menos 1% dos votos, e a média de todos", () => {
     const r = barrasLegenda(partidos, 2026)!;
     expect(r.itens.map((b) => b.partido)).toEqual(["B", "A", "C", "N", "S"]);
+    expect(barrasLegenda(partidos, 2026, 0.01, 3)!.itens.map((b) => b.partido)).toEqual(["B", "A", "C"]);   // só os 3 primeiros
+    expect(barrasLegenda(partidos, 2026, 0.01, 3)!.media).toBeCloseTo(r.media);                              // a média é de todos
     expect(r.media).toBeCloseTo((50 + 120 + 30 + 9 + 29 + 10) / (1000 * 5 + 10));
   });
   it("as barras ignoram o deputado estadual: o recorte é o mesmo da manchete e do cartão", () => {
     expect(barrasLegenda(partidos, 2026)!.itens.find((b) => b.partido === "B")!.proporcao).toBeCloseTo(0.12);
-    const g: LinhaGrupoLeg[] = [
-      { ano: 2026, cargo: CARGO_P5, grupo: "esquerda", votos_legenda: 5, votos_nominais: 95 },
-      { ano: 2026, cargo: CARGO_P5, grupo: "centro", votos_legenda: 2, votos_nominais: 98 },
-      { ano: 2026, cargo: CARGO_P5, grupo: "direita", votos_legenda: 23, votos_nominais: 977 },
-      { ano: 2026, cargo: "Deputado estadual", grupo: "centro", votos_legenda: 90, votos_nominais: 10 },
-    ];
-    expect(gruposLegenda(g, 2026)).toEqual({ esquerda: 0.05, centro: 0.02, direita: 0.023 });
-    expect(gruposLegenda(g.slice(0, 2), 2026)).toBeNull();
   });
   it("o cartão: maior proporção na penúltima geral, que caiu na última e não estava sinalizado", () => {
     const d = destaqueLegenda(partidos)!;
@@ -173,13 +167,18 @@ describe("P5: um recorte só (deputado federal)", () => {
     expect(d.serie.map((p) => p.ano)).toEqual([2022, 2026]);
     expect(destaqueLegenda(partidos.filter((l) => l.ano === 2026))).toBeNull();
   });
-  it("a manchete só afirma o que o dado mostra", () => {
-    expect(mancheteGrupos({ esquerda: 0.049, centro: 0.023, direita: 0.023 })).toEqual({ chave: "padrao", esq: "5", centro: "2", direita: "2" });
-    expect(mancheteGrupos({ esquerda: 0.104, centro: 0.042, direita: 0.059 }).chave).toBe("separado");
-    expect(mancheteGrupos({ esquerda: 0.02, centro: 0.03, direita: 0.02 }).chave).toBe("sem-padrao");
+  it("as barras: a fatia de cada partido no total de votos de legenda do ano, as maiores primeiro, e quanto somam", () => {
+    const r = fatiasLegenda(partidos, 2026, 3)!;
+    const total = 50 + 120 + 30 + 9 + 29 + 10;   // todos os partidos de deputado federal, até os com poucos votos
+    expect(r.totalLegenda).toBe(total);
+    expect(r.itens.map((b) => b.partido)).toEqual(["B", "A", "C"]);
+    expect(r.itens[0].fatia).toBeCloseTo(120 / total);
+    expect(r.itens[0].proporcao).toBeCloseTo(0.12);   // a parte dos votos do próprio partido continua junto
+    expect(r.soma).toBeCloseTo(200 / total);
+    expect(fatiasLegenda(partidos, 2018)).toBeNull();
   });
   it("a escala das pílulas é a mesma em todos os anos", () => {
-    expect(maiorProporcao([barrasLegenda(partidos, 2026)!, barrasLegenda(partidos, 2022)!])).toBeCloseTo(0.6);
+    expect(maiorFatia([fatiasLegenda(partidos, 2026)!, fatiasLegenda(partidos, 2022)!])).toBeCloseTo(600 / 870);
   });
 });
 
@@ -202,7 +201,7 @@ describe("exclusoesPorAno e listaSinalizados", () => {
     expect(exclusoesPorAno([], nomes)).toEqual([]);
   });
   it("os sinalizados por UF", () => {
-    const b = (partido: string, ufs: string[]) => ({ partido, grupo: null, proporcao: 0, legenda: 0, votos: 0, ufs });
+    const b = (partido: string, ufs: string[]) => ({ partido, proporcao: 0, legenda: 0, votos: 0, ufs });
     expect(listaSinalizados([b("PDT", ["PE"]), b("PP", ["RR"]), b("PCdoB", ["RR"]), b("PT", [])])).toBe("PE (PDT) e RR (PP e PCdoB)");
     expect(listaSinalizados([b("PT", [])])).toBe("");
   });
