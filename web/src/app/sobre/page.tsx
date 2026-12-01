@@ -8,6 +8,9 @@ import { Icone } from "@/components/Icone";
 import { FOTOS } from "@/lib/fotos";
 import { CREDITO_FOTOS } from "@/lib/foto-candidato";
 import { METODOLOGIA, PERGUNTAS, REGRAS_GERAIS, TAMBEM, linkFonte, type IdMetodologia } from "@/lib/metodologia";
+import { lerAnalise } from "@/lib/api";
+import { comoObjetos } from "@/lib/data";
+import { tabelaCorrelacaoP6, type LinhaCorrelacaoQ6 } from "@/lib/inicio";
 
 export const metadata: Metadata = {
   title: "Sobre os dados",
@@ -27,7 +30,34 @@ const NAVEGACAO = [
 
 const respondidas = PERGUNTAS.filter((p) => p.id).length;
 
-export default function Sobre() {
+const fmtR = (r: number | null) => (r === null ? "–" : `${r > 0.005 ? "+" : r < -0.005 ? "−" : ""}${Math.abs(r).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+
+/** Pergunta 6: a correlação entre o viés e a parte de 60+, lida da análise (nenhum número escrito à mão). */
+function CorrelacaoP6({ linhas }: { linhas: LinhaCorrelacaoQ6[] }) {
+  const t = tabelaCorrelacaoP6(linhas);
+  if (!t.linhas.length) return null;
+  return (
+    <div className="q-tabela">
+      <table>
+        <caption>Correlação (r) entre o viés de deputado federal e a parte de eleitores com 60 anos ou mais, município a município</caption>
+        <thead><tr><th scope="col">Onde</th><th scope="col" className="num">Municípios</th>{t.anos.map((a) => <th key={a} scope="col" className="num">{a}</th>)}</tr></thead>
+        <tbody>
+          {t.linhas.map((l) => (
+            <tr key={l.uf ?? "seis"}>
+              <th scope="row">{l.uf ?? "Seis estados"}</th>
+              <td className="num">{l.municipios.toLocaleString("pt-BR")}</td>
+              {l.r.map((r, i) => <td key={t.anos[i]} className="num">{fmtR(r)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default async function Sobre() {
+  const q6 = await lerAnalise("q6_idade_vies", ["correlacao"]);
+  const anexos: Partial<Record<IdMetodologia, React.ReactNode>> = { p6: <CorrelacaoP6 linhas={comoObjetos<LinhaCorrelacaoQ6>(q6?.correlacao)} /> };
   return (
     <>
       <Cabecalho titulo="Sobre os dados" foto={FOTOS.interior}>
@@ -58,7 +88,7 @@ export default function Sobre() {
           {PERGUNTAS.map((p) => (
             <li key={p.n}>
               {p.id
-                ? <Pergunta ancora={`p${p.n}`} marca={<span className="q-n">{p.n}</span>} rotuloSr={`Pergunta ${p.n}: `} texto={p.texto} id={p.id} />
+                ? <Pergunta ancora={`p${p.n}`} marca={<span className="q-n">{p.n}</span>} rotuloSr={`Pergunta ${p.n}: `} texto={p.texto} id={p.id} anexo={anexos[p.id]} />
                 : (
                   <div className="q breve" id={`p${p.n}`}>
                     <span className="q-n" aria-hidden="true">{p.n}</span>
@@ -160,7 +190,7 @@ export default function Sobre() {
 }
 
 /** Uma pergunta respondida: o cartão abre (details nativo, sem JavaScript) e mostra a metodologia e o caminho da resposta. */
-function Pergunta({ ancora, marca, rotuloSr, texto, id }: { ancora: string; marca: React.ReactNode; rotuloSr: string; texto: string; id: IdMetodologia }) {
+function Pergunta({ ancora, marca, rotuloSr, texto, id, anexo }: { ancora: string; marca: React.ReactNode; rotuloSr: string; texto: string; id: IdMetodologia; anexo?: React.ReactNode }) {
   const m = METODOLOGIA[id];
   const [principal, ...outros] = m.ondeVer;
   const ideia = IDEIA[id];
@@ -179,6 +209,7 @@ function Pergunta({ ancora, marca, rotuloSr, texto, id }: { ancora: string; marc
           <div>
             <h4>Como calculamos</h4>
             <ul className="lista">{m.calculo.map((t) => <li key={t}>{t}</li>)}</ul>
+            {anexo}
           </div>
           <div className="q-lado">
             {(m.formula || ideia) && (

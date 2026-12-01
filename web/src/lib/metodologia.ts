@@ -4,7 +4,7 @@
 // PERGUNTAS.
 import { MINIMO_CADA_100, type Tela } from "./dinheiro";
 
-export type IdMetodologia = "mapa" | "dinheiro" | "p1" | "p2" | "p4" | "p5" | "p6" | "p7" | "p8" | "p9" | "p10" | "candidato" | "legislativo";
+export type IdMetodologia = "mapa" | "dinheiro" | "p1" | "p2" | "p3" | "p4" | "p5" | "p6" | "p7" | "p8" | "p9" | "p10" | "candidato" | "legislativo";
 
 export interface Metodologia {
   id: IdMetodologia;
@@ -34,6 +34,8 @@ export interface Metodologia {
   manchete?: Record<string, string>;
   /** Página inicial: no máximo uma frase sob o gráfico (o que a medida é, ou o principal "isso não prova"). */
   contexto?: string;
+  /** Página inicial: os textos de um cartão abaixo do gráfico, por chave, com {nome} e **…** como na manchete. */
+  cartao?: Record<string, string>;
 }
 
 export const REPOSITORIO = "https://github.com/samuelhgs12/Plataform-AnatomiaDoVoto";
@@ -88,8 +90,6 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "A outra metade da pergunta, a votação por partido, ainda não tem página.",
     ],
     sql: ["pipeline/sql/mapa.sql"],
-    manchete: { padrao: "A abstenção nos seis estados subiu de {antes} em {anoAntes} para **{depois} em {ano}**." },
-    contexto: "Abstenção é a parte dos eleitores aptos que não foi à urna no 1º turno.",
   },
 
   dinheiro: {
@@ -218,6 +218,56 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
     contexto: "Andar junto não prova que o dinheiro faz ganhar: os partidos mandam mais dinheiro para quem já tem mais chance.",
   },
 
+  p3: {
+    id: "p3",
+    resposta: "A abstenção pelo porte da cidade, de 2018 a 2026: nas cidades pequenas, falta-se menos na eleição para prefeito e mais na geral; nas grandes, o contrário. E o descompasso entre o número de eleitores e o de moradores adultos de cada cidade.",
+    formula: { resultado: "abstenção", parcelas: ["eleitores que faltaram", "eleitores aptos"], operador: "÷" },
+    ondeVer: [
+      { rotulo: "Ver a resposta na página inicial", href: "/#p3" },
+      { rotulo: "Ver cada município no mapa", href: "/mapa?ano=2026" },
+    ],
+    anos: "2018–2026",
+    cargos: "Governador (anos gerais) e prefeito (anos municipais)",
+    turno: "1º turno",
+    dados: [
+      "participacao_eleitoral, eleicao e municipio (banco bdr_final)",
+      "populacao_idade: moradores de 18 anos ou mais no Censo 2022 (IBGE)",
+      "indicador_municipal: taxa de crescimento geométrico anual da população de 2010 a 2022, em % (IBGE)",
+    ],
+    recorte: [
+      "Eleição ordinária, 1º turno: governador nos anos gerais e prefeito nos municipais. A tabela de participação tem uma linha por cargo e município; o filtro de cargo deixa uma só, para a mesma urna não contar duas vezes.",
+      "Porte fixo pelo eleitorado apto de 2022 (até 10 mil, 10 a 50 mil, 50 a 200 mil e mais de 200 mil eleitores): a mesma cidade fica no mesmo grupo em todas as eleições.",
+    ],
+    calculo: [
+      "Abstenção de uma cidade = eleitores que faltaram ÷ eleitores aptos, no 1º turno.",
+      "Abstenção de um porte = média simples das cidades dele: cada cidade pesa igual, não cada eleitor.",
+      "Eleitores por adulto = eleitorado apto de cada eleição ÷ moradores de 18 anos ou mais no Censo 2022. Acima de 1, a cidade tem mais eleitores do que adultos morando nela.",
+      "Crescimento: as cidades são divididas em cinco grupos do mesmo tamanho (quintos) pela taxa de crescimento anual da população de 2010 a 2022; o cartão compara a abstenção média do quinto que mais perdeu moradores com a do que mais cresceu.",
+      "Exemplo do cartão: a cidade com mais eleitores por adulto na eleição mais recente, entre as que têm pelo menos 5 mil eleitores. O critério está no SQL; o nome não é escolhido à mão.",
+    ],
+    limites: [
+      "Correlação não é causa: o porte anda junto com renda, região e outras características, e não as controla.",
+      "A população vem só do Censo 2022; nas eleições de 2024 e 2026 as cidades podem ter mudado.",
+      "Jovens de 16 e 17 anos também votam e não estão entre os adultos. A razão mostra o descompasso entre eleitores e moradores, não o motivo dele.",
+      "Média simples: uma cidade de 3 mil eleitores pesa o mesmo que uma de 300 mil. A abstenção dos seis estados juntos, na abertura da página inicial, soma os eleitores.",
+      "Renda, escolaridade e os outros indicadores do Censo ficam no mapa, município a município.",
+    ],
+    sql: ["api/app/analises/q3_abstencao_porte.sql"],
+    manchete: {
+      padrao: "Na cidade pequena, faltam **{pm} de cada 100 eleitores** na eleição para prefeito e **{pg}** na de presidente. Na cidade grande, é o contrário, e isso se repete desde {desde}.",
+      "sem-padrao": "Em {anoM}, faltaram **{pm} de cada 100 eleitores** nas cidades pequenas e {gm} nas grandes; na eleição geral de {anoG}, {pg} e {gg}.",
+    },
+    contexto: "Uma explicação provável: na eleição para prefeito o candidato é vizinho, e na cidade grande a eleição que mobiliza é a nacional (média simples das cidades de cada porte, nos seis estados).",
+    cartao: {
+      titulo: "Em **{n} de cada 100** cidades há mais eleitores do que adultos morando lá ({ano}).",
+      crescimento: "Nas eleições gerais, faltam mais nas cidades que perderam moradores de 2010 a 2022: {pares}, de cada 100 eleitores.",
+      "municipal-some": "Na municipal de {ano}, quase empata: {perderam} contra {cresceram}, sinal de que quem mora fora volta para votar em prefeito.",
+      "municipal-cai": "Na municipal de {ano}, a diferença cai: {perderam} contra {cresceram}.",
+      exemplo: "Em {nome} ({uf}), são **{vezes} eleitores para cada adulto** que mora lá.",
+      ressalva: "Compara o eleitorado de cada ano com a população do Censo 2022; jovens de 16 e 17 anos também votam. O número mostra o descompasso, não diz o motivo.",
+    },
+  },
+
   p4: {
     id: "p4",
     resposta: "No mapa, a parte da população de 18 anos ou mais de cada município (Censo 2022) com o grau de instrução escolhido. Ao passar o mouse, o grau do prefeito eleito e o grau mais comum na população; no painel, os eleitos (prefeito e vereadores) de 2020 ou 2024 ao lado da população.",
@@ -268,6 +318,9 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Viés: o mesmo da pergunta 7 (média do score dos partidos, ponderada pelos votos).",
       "Cores do mapa em quintos: cada cor reúne um quinto dos municípios dos seis estados. Para um estado ou os seis juntos, eleitores e votos são somados antes da divisão.",
       "A dispersão tem um ponto por município, com a correlação de Pearson (r) e a reta de mínimos quadrados.",
+      "Na página inicial, a parte de eleitores com 60 anos ou mais de cada município vem do perfil do eleitorado do mesmo ano da eleição (faixas inválidas fora). Nos anos gerais (2018, 2022 e 2026), os municípios são divididos em cinco grupos do mesmo tamanho (quintos), do mais jovem ao mais velho.",
+      "O viés do município, na página inicial, é o de deputado federal: a nota dos partidos (pesquisa BLS, versão bls9_cascata_v1, de −100 a +100) ponderada pelos votos de cada partido no município. O viés de cada quinto e de cada estado é a média simples dos municípios dele: o mesmo método dos dois lados, para a comparação ser justa (por isso o número do estado difere da média ponderada pelos votos da pergunta 7).",
+      "A distância de cada gráfico é a diferença entre o menor e o maior ponto, em pontos da escala de −100 a +100. A correlação de Pearson entre o viés e a parte de 60+, município a município, sai por ano nos seis estados e em cada estado (tabela abaixo).",
     ],
     limites: [
       "O TSE não diz em quem cada eleitor votou: a relação é entre municípios (um município com eleitorado mais jovem dá mais votos a candidatos jovens?), não entre pessoas. Concluir sobre o eleitor individual é a falácia ecológica.",
@@ -275,10 +328,33 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "As idades mínimas para concorrer variam (18 anos para vereador, 21 para deputado e prefeito, 30 para governador, 35 para senador) e o eleitorado começa aos 16: compare municípios entre si, não a idade do eleitor com a do votado.",
       "O ponto médio das faixas do TSE é uma aproximação da idade média; a faixa “inválida” fica de fora.",
       "Correlação não é causa: idade, renda, região e religião andam juntas.",
+      "A nota é do partido, não do candidato nem do eleitor: um município “de direita” é um município que deu mais votos a partidos com nota à direita.",
+      "As notas dos partidos são fixas de 2020 em diante: a variação do viés depois disso vem de mudanças no voto, não de partidos que mudaram de nota.",
+      "Amapá (16 municípios) e Roraima (15) têm poucos municípios: a correlação dentro deles muda muito com um ou dois municípios e não aparece na página inicial.",
     ],
-    sql: ["api/app/analises/vies.sql"],
-    manchete: { padrao: "Em {anoAntes}, {jovensAntes} de cada 100 eleitores tinham de 16 a 29 anos e {idososAntes}, 60 anos ou mais. **Em {ano}, eram {jovens} e {idosos}**." },
-    contexto: "Eleitores aptos dos seis estados, pela idade no dia da eleição.",
+    sql: ["api/app/analises/q6_idade_vies.sql", "api/app/analises/vies.sql"],
+    manchete: {
+      padrao: "O eleitorado envelheceu: os eleitores com 60 anos ou mais passaram de {antes} para {depois} de cada 100 desde {anoAntes}. Mas o voto não acompanhou: **cidades mais velhas votam quase igual às mais jovens**.",
+      parecido: "O eleitorado envelheceu: os eleitores com 60 anos ou mais passaram de {antes} para {depois} de cada 100 desde {anoAntes}. E **as cidades mais velhas votam um pouco diferente das mais jovens**.",
+    },
+    contexto: "Nesse período, o voto para deputado federal nos seis estados mudou pouco.",
+    cartao: {
+      "contexto-esquerda": "Nesse período, o voto para deputado federal nos seis estados foi {movimento} (de {antes} para {depois}), o contrário do que se esperaria se a idade puxasse o voto para a direita.",
+      "contexto-direita": "Nesse período, o voto para deputado federal nos seis estados foi {movimento} (de {antes} para {depois}).",
+      "contexto-parado": "Nesse período, o voto para deputado federal nos seis estados ficou {movimento} (de {antes} para {depois}).",
+      titulo: "O que pesa mais: a idade ou o lugar?",
+      idade: "Pela idade",
+      "idade-sub": "Cinco grupos de cidades do mesmo tamanho, da mais jovem à mais velha",
+      "idade-cabeca": "Eleitores com 60 anos ou mais",
+      "idade-jovens": "cidades mais jovens",
+      "idade-velhas": "cidades mais velhas",
+      "lugar-cabeca": "Estado",
+      lugar: "Pelo estado",
+      "lugar-sub": "A média das cidades de cada estado",
+      "comparacao-padrao": "Entre as cidades mais jovens e as mais velhas, o voto muda cerca de **{idade}**; entre os estados, **{lugar}**. Onde a cidade fica diz mais sobre o voto do que a idade de quem mora nela.",
+      "comparacao-parecido": "Entre as cidades mais jovens e as mais velhas, o voto muda cerca de **{idade}**; entre os estados, **{lugar}**.",
+      ressalva: "O viés é dos partidos votados em cada município, não de cada eleitor; comparar cidades não mostra como cada pessoa vota.",
+    },
   },
 
   p7: {
@@ -302,6 +378,7 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Presidente: os votos de cada candidato no município, 1º turno, contam para o partido dele (não para a coligação).",
       "As cores do mapa são nove faixas fixas, iguais em todos os anos e cargos: de −45 ou menos (vermelho) a +45 ou mais (azul), com o centro entre −5 e +5. As faixas são mais finas perto do centro porque a média de muitos partidos puxa para o meio.",
       "O nome da faixa (Esquerda, Centro-esquerda, Centro, Centro-direita, Direita) segue os cortes do Legislativo: ±20 e ±60.",
+      "Na página inicial, as barras mostram a parte dos votos para deputado federal dos seis estados que foi para partidos de cada faixa, pela nota do partido no ano, em 2018, 2022 e 2026. A régua dos cargos mostra a média ponderada pelos votos de presidente, senador, governador e deputado federal no mesmo ano.",
     ],
     limites: [
       "É o viés dos partidos votados, não do eleitor: quem vota num candidato pode não concordar com o partido dele.",
@@ -310,10 +387,26 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Parte dos scores vem de fontes complementares (fusão de partidos, onda vizinha da pesquisa ou classificação editorial) quando a pesquisa não mediu o partido; votos em partido sem score ficam fora da média, e o painel avisa quanto.",
       "Nos cargos majoritários, o voto pesa a pessoa mais que o partido: o viés de presidente, governador ou senador diz mais sobre os candidatos fortes do lugar. Em presidente, o score é o do partido do candidato, mesmo quando a coligação é ampla.",
       "Cada cargo tem só os anos em que foi disputado: três pontos nos cargos das eleições gerais (2018, 2022, 2026) e dois nos municipais (2020, 2024).",
+      "Parte da troca entre faixas de 2018 para 2022 vem dos partidos, não do eleitor: o PSL (nota de +80 em 2018), partido mais votado para deputado federal naquele ano, se fundiu ao DEM no União Brasil, e muitos dos seus eleitos foram para o PL, com nota de centro-direita.",
+      "Para senador, em 2018 e 2026 cada eleitor votou em dois candidatos (duas vagas) e em 2022 em um: os dois votos contam, e a média de um ano com duas vagas não é igual à de um ano com uma.",
     ],
-    sql: ["api/app/analises/vies.sql"],
-    manchete: { padrao: "Nos votos para deputado federal dos seis estados, o viés foi de {antes} em {anoAntes} a **{depois} em {ano}**, numa escala de −100 (esquerda) a +100 (direita)." },
+    sql: ["api/app/analises/q7_vies.sql", "api/app/analises/vies.sql"],
+    manchete: {
+      padrao: "Desde {anoAntes}, {perderam} {verbo} espaço nos votos para deputado federal: **{maior} foi de {maiorAntes} para {maiorDepois} de cada 100**, e {segunda}, de {segundaAntes} para {segundaDepois}.",
+      "uma-ganhou": "Desde {anoAntes}, {perderam} {verbo} espaço nos votos para deputado federal: **{maior} foi de {maiorAntes} para {maiorDepois} de cada 100**.",
+      media: "Nos votos para deputado federal dos seis estados, o viés foi de {antes} em {anoAntes} a **{depois} em {ano}**, numa escala de −100 (esquerda) a +100 (direita).",
+    },
     contexto: "É o viés dos partidos votados, não o de cada eleitor.",
+    cartao: {
+      "contexto-centro": "Na média, o viés foi de {antes} para {depois}, mais perto do centro, mesmo com o centro perdendo espaço: a média esconde para onde os votos foram.",
+      contexto: "Na média, o viés foi de {antes} para {depois}, numa escala de −100 (esquerda) a +100 (direita).",
+      legenda: "Parte dos votos para deputado federal em partidos de cada faixa, pela nota do partido",
+      cargos: "E nos outros cargos?",
+      "cargos-sub": "A média dos votos de cada cargo, nos mesmos seis estados",
+      "cargos-cabeca": "Cargo",
+      comparacao: "Em {ano}, o voto para presidente ficou em {pres} e o para deputado federal em {dep}: **{distancia} de distância**, nos mesmos seis estados.",
+      ressalva: "Presidente, senador e governador têm poucos candidatos e alianças entre partidos: a nota é a do partido de cada candidato, e o resultado diz mais sobre quem eram os candidatos fortes do que sobre o eleitor.",
+    },
   },
 
   p5: {
@@ -330,18 +423,32 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Siglas renomeadas aparecem com o nome atual (PRB → REPUBLICANOS, PR → PL, PPS → CIDADANIA, PTC → AGIR, PMN → MOBILIZA).",
       "Com “Juntar partidos que se fundiram”, os votos dos antigos passam para o atual: DEM e PSL → UNIÃO; PTB, PATRIOTA e PRP → PRD; PSC e PHS → PODEMOS; PROS → SOLIDARIEDADE; PPL → PCdoB.",
       "Datas das mudanças: ano da aprovação pelo TSE.",
+      "Página inicial: um recorte só, deputado federal (1º turno, eleições ordinárias de 2018, 2022 e 2026), na manchete, nas barras e no cartão; a linha do tempo junta o vereador de 2020 e 2024. Proporção = votos de legenda ÷ (legenda + nominais), somados antes da divisão.",
+      "Barras: os cinco partidos com a maior fatia do total de votos de legenda do ano (votos de legenda do partido ÷ votos de legenda de todos os partidos), com a proporção do próprio partido ao lado. Cartão: o partido com a maior proporção na penúltima eleição geral, entre os de pelo menos 1% dos votos, que caiu na última e não estava sinalizado.",
+      "Exclusão automática: UF × ano × cargo sem nenhum voto nominal na base sai de todas as contas e é listada na seção (em 2026, o Amapá para deputado federal). Sinalização: partido × UF × ano com mais votos de legenda que nominais ganha um asterisco, sem sair da conta.",
       "Quem puxou quem (mapa, deputados de 2018, 2022 e 2026, com um estado escolhido): a lista que disputa as cadeiras é a coligação (2018), a federação (2022 em diante) ou o partido sozinho, segundo o TSE (dados abertos, consulta_coligacao). Quociente eleitoral = votos válidos (nominais + legenda) ÷ vagas, desprezada a fração igual ou menor que meio. Cada lista leva uma cadeira por quociente completo; as que sobram vão para as maiores médias. Quem foi eleito, e se pelo quociente ou pelas sobras, é o resultado do TSE.",
       "Puxador = quem teve votos para mais de um quociente e, sem esses votos, a lista perderia cadeiras além da dele. As cadeiras puxadas são as últimas da lista pelo quociente, que ficaram com os eleitos menos votados por quociente, de qualquer partido da lista.",
     ],
     limites: [
+      "A proporção é do partido, não do eleitor: a seção mostra em que partidos o voto de legenda pesa mais, não quem é o eleitor que o dá.",
+      "UF sem voto nominal na base fica fora da conta, por regra automática. Legenda acima dos votos nominais é sinalizada e está em verificação: pode refletir candidaturas barradas.",
       "O voto de legenda só existe nos cargos proporcionais; prefeito, governador, senador e presidente ficam de fora.",
       "No mapa, o voto de legenda é mostrado por estado; por município ainda não.",
       "Quem puxou quem: vereadores ainda não. Amapá em 2026 ainda sem resultado na base.",
       "A conta do puxador olha só a fase do quociente: sem os votos dele, as sobras também mudariam, mas dependem das outras listas.",
     ],
-    sql: ["api/app/analises/q5.sql", "api/app/analises/cadeiras.sql"],
-    manchete: { padrao: "Para deputado, a parte dos votos dada só ao partido foi de {antes} em {anoAntes} a **{depois} em {ano}**." },
+    sql: ["api/app/analises/q5_legenda.sql", "api/app/analises/q5.sql", "api/app/analises/cadeiras.sql"],
+    manchete: {
+      padrao: "Em {ano}, **{depois} de cada 100 votos** para deputado federal foram só para o partido, contra {antes} em {anoAntes}.",
+    },
     contexto: "Voto de legenda é digitar na urna só os dois números do partido e confirmar, sem escolher um candidato.",
+    cartao: {
+      barras: "A quem vai o voto de legenda: a fatia de cada partido no total de votos só no partido, para deputado federal",
+      soma: "Juntos, os cinco ficaram com **{soma} de cada 100** votos de legenda. Ao lado de cada fatia, a parte dos votos do próprio partido que foi só para a legenda.",
+      sinalizados: "Mais votos na legenda que nos candidatos em {lista}: pode refletir candidaturas barradas; em verificação.",
+      exclusao: "{lista} sem votos nominais na base em {ano}: fora da conta.",
+      destaque: "O {partido} teve o maior voto de legenda de {anoRef}: **{p} de cada 100**. Em {anoDepois}, foram {q}.",
+    },
     fonte: "Fonte: TSE, dados abertos; banco do projeto BDR. Cargos proporcionais, 1º turno, eleições ordinárias, em AP, ES, MG, PE, RJ e RR.",
   },
 
@@ -500,7 +607,7 @@ export const CALCULO_P8_MAPA: string[] = [
 export const PERGUNTAS: { n: number; texto: string; id?: IdMetodologia }[] = [
   { n: 1, texto: "Qual é o custo por cadeira conquistada?", id: "p1" },
   { n: 2, texto: "Existe relação entre o patrimônio do candidato e a taxa de sucesso eleitoral?", id: "p2" },
-  { n: 3, texto: "Como as características socioeconômicas dos municípios se relacionam com votação partidária e abstenção?", id: "mapa" },
+  { n: 3, texto: "Como as características socioeconômicas dos municípios se relacionam com votação partidária e abstenção?", id: "p3" },
   { n: 4, texto: "Grau de instrução dos candidatos versus o da população?", id: "p4" },
   { n: 5, texto: "Qual é a quantidade e a proporção de votos de legenda recebidos por cada partido?", id: "p5" },
   { n: 6, texto: "Qual a relação entre a idade da população do município com o viés político?", id: "p6" },
@@ -512,6 +619,7 @@ export const PERGUNTAS: { n: number; texto: string; id?: IdMetodologia }[] = [
 
 /** Fora das dez perguntas, mas com metodologia própria na /sobre. */
 export const TAMBEM: { texto: string; id: IdMetodologia; icone: "mapa" | "plenario" }[] = [
+  { texto: "Onde se falta mais, município a município, e como a abstenção anda com renda e escolaridade?", id: "mapa", icone: "mapa" },
   { texto: "Onde um candidato teve votos, município a município?", id: "candidato", icone: "mapa" },
   { texto: "Quem ocupa as cadeiras do Legislativo, com que viés e a que custo?", id: "legislativo", icone: "plenario" },
 ];

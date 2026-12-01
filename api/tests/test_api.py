@@ -391,7 +391,7 @@ def test_candidatura_inexistente(client):
 
 
 def test_analises_listadas_a_partir_dos_arquivos_sql(client):
-    assert client.get("/api/analises").json() == ["cadeiras", "dinheiro", "legislativo", "municipios", "q1", "q10", "q2", "q4", "q5", "q8", "q9", "vies"]
+    assert client.get("/api/analises").json() == ["cadeiras", "dinheiro", "legislativo", "municipios", "q1", "q10", "q2", "q3_abstencao_porte", "q4", "q5", "q5_legenda", "q6_idade_vies", "q7_vies", "q8", "q9", "vies"]
 
 
 def test_analise_devolve_cada_copy_como_tabela(client):
@@ -401,6 +401,63 @@ def test_analise_devolve_cada_copy_como_tabela(client):
     assert "partido" in legenda["colunas"] and len(legenda["linhas"]) > 0
     assert all(len(l) == len(legenda["colunas"]) for l in legenda["linhas"])
     assert "max-age" in r.headers["cache-control"]
+
+
+def test_q3_abstencao_por_porte_e_eleitores_por_adulto(client):
+    dados = client.get("/api/analises/q3_abstencao_porte").json()
+    assert set(dados) == {"porte", "eleitores", "exemplo"}
+    # governador nos anos gerais e prefeito nos municipais, 1º turno: a linha de deputado federal (0,99) e a do 2º turno
+    # (0,50) ficam de fora; o porte é o do eleitorado de 2022 (Alvorada 1, Bela Vista 3, Campo Alegre 4)
+    assert dados["porte"]["colunas"] == ["ano", "porte", "municipios", "abstencao"]
+    assert dados["porte"]["linhas"] == [[2018, 1, 1, 0.3], [2022, 1, 1, 0.25], [2022, 3, 1, 0.2], [2022, 4, 1, 0.18],
+                                        [2024, 1, 1, 0.15], [2024, 3, 1, 0.22]]
+    # só Alvorada tem adultos no Censo 2022 (80 pessoas de 18 anos ou mais) e a taxa de crescimento: 8.000 eleitores
+    # para 80 adultos; 2018 fica de fora (antes do Censo)
+    assert dados["eleitores"]["linhas"] == [[2022, 1, 1, 0.25, None], [2024, 1, 1, 0.15, None]]
+    assert dados["exemplo"]["linhas"] == [[2024, "3100001", "Alvorada", "MG", 8100, 80, 101.25]]
+
+
+def test_q5_legenda_recorte_exclusoes_e_sinalizacao(client):
+    dados = client.get("/api/analises/q5_legenda").json()
+    assert set(dados) == {"serie", "partidos", "exclusoes"}
+    # o RJ de 2022 só tem voto de legenda: sai de todas as contas e é listado
+    assert dados["exclusoes"]["linhas"] == [[2022, "Deputado federal", "RJ", 50]]
+    # vereador nos anos municipais, deputado federal nos gerais; o estadual (eleição 7) não entra
+    assert dados["serie"]["linhas"] == [[2020, "Vereador", 230, 2300], [2022, "Deputado federal", 500, 1100]]
+    # as barras são só de deputado federal, com a UF em que a legenda supera os nominais
+    assert dados["partidos"]["colunas"] == ["ano", "cargo", "numero", "partido", "votos_legenda", "votos_nominais", "ufs_legenda_maior"]
+    assert dados["partidos"]["linhas"] == [[2022, "Deputado federal", 13, "PT", 400, 300, "MG"], [2022, "Deputado federal", 55, "PSD", 100, 800, None]]
+
+
+def test_q6_idade_e_vies_por_quinto_e_por_estado(client):
+    dados = client.get("/api/analises/q6_idade_vies").json()
+    assert set(dados) == {"eleitorado", "quintos", "estados", "correlacao"}
+    # os seis estados somados, sem a faixa inválida (Serra Azul entra: o eleitorado não depende do cod_ibge)
+    assert dados["eleitorado"]["linhas"] == [[2022, 2009, 1599, 410]]
+    # Alvorada (MG): PSD 900 votos × 29,59 e PT 700 × −69,11 → −13,59, com 310 de 610 eleitores com 60+;
+    # Campo Alegre (RJ): só o PL (49,34), 100 de 400 com 60+. Dois municípios: o mais jovem no 1º quinto
+    assert dados["quintos"]["colunas"] == ["ano", "quinto", "municipios", "idosos_min", "idosos_max", "vies"]
+    q1, q2 = dados["quintos"]["linhas"]
+    assert q1[:3] == [2022, 1, 1] and q1[3] == pytest.approx(0.25) and q1[5] == pytest.approx(49.34)
+    assert q2[:3] == [2022, 2, 1] and q2[3] == pytest.approx(310 / 610) and q2[5] == pytest.approx(-13.59)
+    assert [l[:3] for l in dados["estados"]["linhas"]] == [[2022, "MG", 1], [2022, "RJ", 1]]
+    # correlação nos seis estados (uf vazia) e por UF (um município só: sem correlação)
+    (todos, mg, rj) = dados["correlacao"]["linhas"]
+    assert todos[:3] == [2022, None, 2] and todos[3] == pytest.approx(-1)
+    assert (mg[1], mg[3], rj[1], rj[3]) == ("MG", None, "RJ", None)
+
+
+def test_q7_votos_por_partido_e_cargo_com_a_nota(client):
+    dados = client.get("/api/analises/q7_vies").json()
+    assert set(dados) == {"partidos"}
+    assert dados["partidos"]["colunas"] == ["ano", "cargo", "partido", "score", "votos"]
+    linhas = [[l[0], l[1], l[2], float(l[3]), l[4]] for l in dados["partidos"]["linhas"]]
+    # deputado federal em 2022 por partido (nominais + legenda, sem o estadual nem o vereador); presidente em 2026 pelos
+    # votos do candidato no 1º turno, que contam para o partido dele (PL)
+    assert linhas == [
+        [2022, "Deputado federal", "PSD", 29.59, 900], [2022, "Deputado federal", "PT", -69.11, 700],
+        [2022, "Deputado federal", "PL", 49.34, 50], [2026, "Presidente", "PL", 50.0, 1000],
+    ]
 
 
 def test_q4_instrucao_dos_eleitos_e_da_populacao(client):
@@ -753,7 +810,7 @@ def test_vies_e_idade_por_municipio(client):
     (d,) = [l for l in tab("votados") if l["ano"] == 2022 and l["cargo"] == "Deputado estadual"]
     assert (d["cod_ibge"], d["votos"], d["votos_idade"], d["soma_idade"], d["votos_jovem"]) == ("3100001", 33000, 33000, 1410000, 0)
     # eleitorado: ponto médio de cada faixa (100 anos ou mais = 100), sem a faixa inválida
-    (e,) = tab("eleitorado")
+    (e,) = [l for l in tab("eleitorado") if l["cod_ibge"] == "3100001"]
     assert (e["ano"], e["cod_ibge"], e["eleitores"], float(e["soma_idade"]), e["jovens"], e["idosos"]) == (2022, "3100001", 610, 26600, 300, 310)
     # população de 16 anos ou mais no Censo 2022
     assert tab("populacao") == [{"uf": "MG", "cod_ibge": "3100001", "pessoas": 100, "soma_idade": 4690, "jovens": 50, "idosos": 50}]

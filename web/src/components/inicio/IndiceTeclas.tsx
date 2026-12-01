@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { secaoAtiva } from "@/lib/inicio";
 
 /**
  * O teclado em miniatura que acompanha a rolagem da página inicial: aparece depois da abertura e acende a tecla da seção
  * que está na tela. Sem JavaScript ele não aparece (o teclado grande da abertura já leva a cada seção).
+ * A seção ativa é medida a cada rolagem (secaoAtiva, em src/lib/inicio.ts): a última cujo topo passou de uma linha perto
+ * do alto da tela. Antes era uma faixa no meio da tela (IntersectionObserver), que numa tela alta acendia a seção
+ * seguinte quando a do link era mais baixa que meia tela.
  */
 export function IndiceTeclas({ itens }: { itens: { id: string; tecla: string; rotulo: string }[] }) {
   const [atual, setAtual] = useState<string | null>(null);
@@ -12,14 +16,26 @@ export function IndiceTeclas({ itens }: { itens: { id: string; tecla: string; ro
 
   useEffect(() => {
     const abertura = document.getElementById("abertura");
-    const secoes = itens.flatMap((i) => document.getElementById(i.id) ?? []);
-    const io = new IntersectionObserver((entradas) => {
-      for (const e of entradas) if (e.isIntersecting) setAtual(e.target.id);
-    }, { rootMargin: "-45% 0px -50% 0px" });
-    secoes.forEach((s) => io.observe(s));
+    let quadro = 0;
+    const medir = () => {
+      quadro = 0;
+      const tops = itens.flatMap((i) => { const el = document.getElementById(i.id); return el ? [{ id: i.id, top: el.getBoundingClientRect().top }] : []; });
+      const altura = window.innerHeight;
+      const noFim = altura + window.scrollY >= document.documentElement.scrollHeight - 2;
+      setAtual(secaoAtiva(tops, { linha: Math.min(altura * 0.3, 200), altura, noFim }));
+    };
+    const agendar = () => { if (!quadro) quadro = requestAnimationFrame(medir); };
+    medir();
+    window.addEventListener("scroll", agendar, { passive: true });
+    window.addEventListener("resize", agendar);
+    window.addEventListener("hashchange", agendar);
     const ioAbertura = new IntersectionObserver(([e]) => setVisivel(!e.isIntersecting), { threshold: 0.15 });
     if (abertura) ioAbertura.observe(abertura);
-    return () => { io.disconnect(); ioAbertura.disconnect(); };
+    return () => {
+      window.removeEventListener("scroll", agendar); window.removeEventListener("resize", agendar); window.removeEventListener("hashchange", agendar);
+      if (quadro) cancelAnimationFrame(quadro);
+      ioAbertura.disconnect();
+    };
   }, [itens]);
 
   return (
