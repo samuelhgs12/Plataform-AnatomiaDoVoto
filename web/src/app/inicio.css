@@ -374,13 +374,40 @@
 .legenda-renovacao b { font-size: 22px; margin-right: 4px; }
 .legenda-renovacao small { grid-column: 2; font-size: 13px; color: var(--noite-muted); }
 
-/* ---------- P10: curva da carreira ---------- */
-.curva-carreira { display: block; width: 100%; height: auto; overflow: visible; }
-.cc-grade line { stroke: var(--line); stroke-width: 1; }
-.cc-grade text, .cc-ano { fill: var(--muted); font-size: 12.5px; }
-.cc-serie path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.cc-ec path { stroke: var(--f1); } .cc-ee path { stroke: var(--f1); stroke-width: 2.5; } .cc-nc path { stroke: var(--f3); }
+/* ---------- P10: o destino de 100 eleitos e as carreiras dos extremos ---------- */
+.gd-reeleito { background: var(--corrige); }
+.gd-outro_eleito { background: var(--tinta); }
+.gd-perdeu { background: var(--panel); box-shadow: inset 0 0 0 2px var(--tinta); }
+.gd-limite { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--muted); }
+.gd-fora { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.grade-destino .grade-tipos-legenda li { grid-template-columns: 16px 2.2em 1fr; }
+.grade-destino .grade-tipos-legenda b { text-align: right; font-variant-numeric: tabular-nums; }
+.grade-destino .grade-tipos-legenda li:first-child { color: var(--fg); font-weight: 600; }
+.grade-destino .grade-tipos-legenda li:first-child b { font-size: 24px; }
 
+.linhas-carreira { display: grid; gap: 6px; margin: 6px 0 4px; }
+.linhas-carreira ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.linhas-carreira li, .lc-eixo { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); column-gap: 14px; align-items: center; }
+.lc-quem { font-size: 15px; color: var(--fg); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-quem:hover b, .lc-quem:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
+.lc-quem small { color: var(--muted); font-size: 13px; }
+.lc-casas, .lc-anos { max-width: calc(var(--n) * 30px); }
+.lc-casas { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; }
+.lc-casas i { aspect-ratio: 1; border-radius: 3px; }
+.linhas-carreira .lc-venceu { background: var(--corrige); }
+.linhas-carreira .lc-perdeu { box-shadow: inset 0 0 0 2px var(--tinta); }
+.linhas-carreira .lc-fora { background: radial-gradient(circle, var(--line) 0 2.5px, transparent 3px); }
+.lc-eixo { margin: 0; font-size: 12.5px; color: var(--muted); }
+.lc-anos { display: flex; justify-content: space-between; }
+@media (max-width: 640px) {
+  .linhas-carreira li, .lc-eixo { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
+  .lc-eixo > span:first-child { display: none; }
+}
+.lc-legenda { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }
+.lc-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.lc-legenda i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.caso h4 { margin: 10px 0 0; font-size: 15px; font-weight: 600; line-height: 1.45; text-wrap: pretty; }
+.caso h4 strong { font-weight: 800; }
 
 .desenha.tracejado, .js .desenha.tracejado { stroke-dasharray: 0.012 0.009; }
 
@@ -396,6 +423,9 @@
 .bp-linha i { display: block; height: 18px; width: calc(var(--p) * 180%); max-width: 100%; min-width: 2px; border-radius: 3px; transform-origin: 0 50%; }
 .bp-e i { background: var(--tinta); }
 .bp-p i { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--muted); }
+.bp-destaque .bp-e i { background: var(--corrige); }
+.bp-destaque .bp-nivel, .bp-destaque .bp-e b { font-weight: 700; }
+.be-camara .be-barra { background: var(--corrige); }
 
 /* ---------- P7: régua do viés ---------- */
 .rv-faixa:nth-child(odd) { background: var(--panel); } .rv-faixa:nth-child(even) { background: var(--panel2); }
@@ -502,6 +532,8 @@
   .js [data-revelar]:not([data-in]) .cadeira { opacity: 0; }
   .js .bp-linha i { transition: transform 900ms var(--ease-expo); transition-delay: calc(var(--i) * 90ms + 150ms); }
   .js [data-revelar]:not([data-in]) .bp-linha i { transform: scaleX(0); }
+  .js .lc-casas i { transition: opacity 250ms ease; transition-delay: calc(var(--i) * 120ms + var(--j) * 35ms + 200ms); }
+  .js [data-revelar]:not([data-in]) .lc-casas i { opacity: 0; }
   .js .desenha.tracejado, .js .lt-pat-topo-sem .lt-traco { transition: opacity 800ms ease 900ms; }
   .js [data-revelar]:not([data-in]) :is(.desenha.tracejado, .lt-pat-topo-sem .lt-traco) { stroke-dashoffset: 0; opacity: 0; }
 
@@ -528,12 +560,6 @@
 .grafico-legenda { grid-template-columns: 1fr; }
 .grafico-legenda .tela-urna { max-width: 300px; }
 .grafico-legenda figcaption { grid-column: 1; }
-.cc-legenda { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 26px; font-size: 14.5px; font-weight: 600; }
-.cc-legenda li { display: inline-flex; align-items: center; gap: 8px; }
-.cc-legenda svg { width: 28px; height: 8px; }
-.cc-legenda path { fill: none; stroke-width: 3; stroke-linecap: round; }
-.cc-legenda .tracejado-fixo { stroke-dasharray: 5 4; stroke-width: 2.5; }
-.cc-legenda .cc-ec path, .cc-legenda .cc-ee path { stroke: var(--f1); } .cc-legenda .cc-nc path { stroke: var(--f3); }
 @media (max-width: 1000px) { .recorte { grid-template-columns: 1fr; grid-template-areas: "texto" "estados" "regua"; } .recorte-estados { grid-template-columns: repeat(3, 1fr); } }
 
 /* ---------- revisão final: origem no número, recorte na abertura, ritmo ---------- */

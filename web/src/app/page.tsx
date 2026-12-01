@@ -6,7 +6,7 @@ import { BotaoBusca } from "@/components/inicio/BotaoBusca";
 import { IndiceTeclas } from "@/components/inicio/IndiceTeclas";
 import { Abas } from "@/components/inicio/Abas";
 import {
-  BarrasPares, ColunasTaxa, type ColunaEscada, CurvaCarreira, DoisPaineis, Escada, GradeTipos, BarrasExemplo, BarrasProporcao, LinhasPorte, LegendaFormas, LinhaTempo,
+  BarrasPares, ColunasTaxa, type ColunaEscada, DoisPaineis, GradeDestino, LinhasCarreira, Escada, GradeTipos, BarrasExemplo, BarrasProporcao, LinhasPorte, LegendaFormas, LinhaTempo,
   BarrasFaixas, PontosVies, TendenciaEstreantes,
 } from "@/components/inicio/Graficos";
 import { lerAnalise } from "@/lib/api";
@@ -18,17 +18,19 @@ import { NOME_UF } from "@/lib/financiamento";
 import { hrefMapaDinheiro } from "@/lib/dinheiro";
 import { ESCOPO, ANOS_ELEICAO, METODOLOGIA, type IdMetodologia } from "@/lib/metodologia";
 import { ANOS_LEGISLATIVO, FAIXAS_VIES, semResultado, UFS_PROJETO, type LinhaCadeira, type LinhaSemResultado } from "@/lib/legislativo";
-import type { LinhaEleitosInstrucao, LinhaPopulacaoInstrucao } from "@/lib/instrucao";
+import type { LinhaEleitosEstado, LinhaEleitosInstrucao, LinhaPopulacaoInstrucao } from "@/lib/instrucao";
 import { brl, brlCentavos, compacto, inteiro, pct, reais } from "@/lib/format";
 import type { LinhaResumo } from "@/lib/territorio";
 import {
-  cartaoEleitores, contrastePorte, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, serieLegendaP5, CARGO_P5, curvaCarreira, deCada100, eixoAbstencao, paresCrescimento, quaseIgual, seriesPorPorte, degrauDe, escadaPatrimonio, faltando, fmtScore, instrucaoComparada,
+  cartaoEleitores, contrastePorte, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, serieLegendaP5, CARGO_P5, deCada100, eixoAbstencao, paresCrescimento, quaseIgual, seriesPorPorte, degrauDe, escadaPatrimonio, faltando, fmtScore, instrucaoComparada,
   faixasDoCargo, trocaDeFaixas, listaFaixas, cargosNoAno, anosCargosP7, CARGO_FAIXAS_P7, FAIXA_COM_ARTIGO, type LinhaPartidoQ7,
   serieEleitoradoP6, idadeOuLugar, anosIdadeOuLugar, leituraIdadeLugar, emPontos, movimentoVies, type LinhaEleitoradoQ6, type LinhaQuintoQ6, type LinhaEstadoQ6,
-  maiorForaDoTopo, ORDEM_SECOES, pontoEm, preencher, propagandaDe100, propagandaEmOrdem, PROPAGANDA_NA_FRASE, quintosDoAno, contrastePortes, custoPorEstado, custoPorPorte,
+  maiorForaDoTopo, ORDEM_SECOES, preencher, propagandaDe100, propagandaEmOrdem, PROPAGANDA_NA_FRASE, quintosDoAno, contrastePortes, custoPorEstado, custoPorPorte,
   estreantesPorAno, resumoAbstencao, sempreCaindo, serieAbstencaoSeis, sucessoPorFaixa, TECLAS, ultimoAnoCompleto,
   vitoriasPorPosicao,
-  type CustoPorte, type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaPermanencia, type LinhaPosicao,
+  type CustoPorte, type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaPosicao,
+  destinoDoMandato, recordeReeleicao, exclusoesDoCiclo, extremosCarreira, listaCargos, camarasXPopulacao, vezes, CARGOS_P10,
+  type GrupoDestino, type LinhaDestinoQ10, type LinhaExclusaoQ10, type LinhaVitoriasQ10, type LinhaExtremoQ10, type LinhaExtremoAnoQ10,
   type LinhaEleitoresAdultos, type LinhaExclusaoLeg, type LinhaPartidoLeg, type LinhaSerieLeg, type LinhaExemploEleitores, type LinhaPorte, type LinhaPropaganda, type LinhaSucessoQ8, type Trecho,
 } from "@/lib/inicio";
 import "./inicio.css";
@@ -141,8 +143,8 @@ export default async function Inicio() {
     lerAnalise("q9", ["geral"]),
     lerAnalise("q5_legenda", ["serie", "partidos", "exclusoes"]),
     lerAnalise("legislativo", ["cadeiras", "sem_resultado"]),
-    lerAnalise("q10", ["permanencia"]),
-    lerAnalise("q4", ["eleitos", "populacao"]),
+    lerAnalise("q10_carreira", ["destino", "exclusoes", "vitorias", "extremos", "extremos_anos"]),
+    lerAnalise("q4", ["eleitos", "eleitos_estado", "populacao"]),
     lerAnalise("q6_idade_vies", ["eleitorado", "quintos", "estados"]),
     lerAnalise("q7_vies", ["partidos"]),
     lerAnalise("municipios", ["resumo"]),   // P1: o custo de prefeito e vereador por porte da cidade
@@ -439,15 +441,117 @@ export default async function Inicio() {
   const est0 = estCamara[0], estN = estCamara[estCamara.length - 1];
   const faltamPlen = estN && ANOS_LEGISLATIVO.includes(estN.ano) ? semResultado(semRes, estN.ano, { casa: "camara" }) : [];
 
-  // ---------- P10: carreira ----------
-  const turma = 2000;
-  const carreira = curvaCarreira(comoObjetos<LinhaPermanencia>(q10?.permanencia), turma);
-  const c10 = pontoEm(carreira.eleitos, 10);
+  // ---------- P10: o que acontece depois de um mandato (q10_carreira), por cargo, e o cartão dos extremos ----------
+  const destinosQ10 = comoObjetos<LinhaDestinoQ10>(q10?.destino);
+  const exclQ10 = comoObjetos<LinhaExclusaoQ10>(q10?.exclusoes);
+  const vitQ10 = comoObjetos<LinhaVitoriasQ10>(q10?.vitorias)[0];
+  const extQ10 = vitQ10 ? extremosCarreira(comoObjetos<LinhaExtremoQ10>(q10?.extremos), comoObjetos<LinhaExtremoAnoQ10>(q10?.extremos_anos), vitQ10.de, vitQ10.ate_ano) : null;
+  const textoP10 = (chave: string, valores: Record<string, string | number | null | undefined> = {}) => preencher(METODOLOGIA.p10.cartao?.[chave] ?? "", valores);
+  const semVit = extQ10?.semVitoria ?? [], recorde = extQ10?.recorde[0];
+  const cartaoP10 = vitQ10 && vitQ10.pessoas > 0 && (
+    <aside className="caso" aria-labelledby="h-caso-p10">
+      <h3 id="h-caso-p10"><Trechos t={textoP10("vitorias", { ate: vitQ10.ate, umaVez: deCada100(vitQ10.uma_vez / vitQ10.pessoas), fim: vitQ10.ate_ano })} /></h3>
+      {semVit.length > 0 && (
+        <>
+          <h4><Trechos t={textoP10(semVit.length === 1 ? "sem-vitoria-um" : semVit[0].disputas < vitQ10.eleicoes ? "sem-vitoria-parcial" : "sem-vitoria", {
+            n: semVit.length, disputas: semVit[0].disputas, eleicoes: vitQ10.eleicoes, de: vitQ10.de, ate: vitQ10.ate_ano,
+          })} /></h4>
+          <LinhasCarreira pessoas={semVit} legenda={false} />
+        </>
+      )}
+      {recorde && (
+        <>
+          <h4><Trechos t={textoP10("recorde", { nome: recorde.nome, uf: recorde.uf, mandatos: recorde.mandatos, disputas: recorde.disputas, cargos: listaCargos(recorde.cargos) })} /></h4>
+          <LinhasCarreira pessoas={extQ10!.recorde} />
+        </>
+      )}
+      <p className="caso-ressalva">{METODOLOGIA.p10.cartao?.ressalva}</p>
+    </aside>
+  );
+  const recsP10: (Recorte | null)[] = CARGOS_P10.map(({ cargo, plural }) => {
+    const d = destinoDoMandato(destinosQ10, cargo);
+    if (!d) return null;
+    const g = (k: GrupoDestino) => d.grupos.find((x) => x.grupo === k)?.de100 ?? 0;
+    const ult = d.tentaram.at(-1);
+    const rec = recordeReeleicao(d.tentaram);
+    const menor = d.tentaram.slice(0, -1).reduce<(typeof d.tentaram)[number] | null>((m, x) => (!m || x.taxa < m.taxa ? x : m), null);
+    const fora = exclusoesDoCiclo(exclQ10, cargo, d.ano);
+    return {
+      rotulo: cargo,
+      manchete: manchete("p10", g("limite") > 0 ? "limite" : "padrao", {
+        quem: plural, ano: d.ano, seguinte: d.seguinte, reeleitos: g("reeleito"), perderam: g("perdeu"), fora: g("fora"), limite: g("limite"),
+      }),
+      grafico: (
+        <figure className="grafico">
+          <GradeDestino grupos={d.grupos}
+            descricao={`De cada 100 ${plural} eleitos em ${d.ano}, na eleição de ${d.seguinte}: ${d.grupos.map((x) => `${x.de100} ${x.rotulo}`).join("; ")}.`} />
+        </figure>
+      ),
+      contexto: ult ? <Trechos t={textoP10(rec === "maior" ? "tentaram-maior" : rec === "menor" ? "tentaram-menor" : "tentaram", {
+        quem: plural, seguinte: ult.seguinte, taxa: deCada100(ult.taxa), desde: d.tentaram[0].seguinte, menor: menor && deCada100(menor.taxa), anoMenor: menor?.seguinte,
+      })} /> : undefined,
+      nota: fora.length ? `Sem ${nomes(fora)}: a base não tem os eleitos de ${d.seguinte} lá.` : undefined,
+      acao: { rotulo: "Ver a carreira de um candidato", href: "/candidatos" },
+      extra: cartaoP10,
+    };
+  });
 
-  // ---------- P4: instrução ----------
+  // ---------- P4: instrução, por cargo, e o cartão das câmaras ----------
   const eleitosInst = comoObjetos<LinhaEleitosInstrucao>(q4?.eleitos);
+  const popInst = comoObjetos<LinhaPopulacaoInstrucao>(q4?.populacao);
+  const eleitosEstado = comoObjetos<LinhaEleitosEstado>(q4?.eleitos_estado);
   const anoInst = eleitosInst.length ? Math.max(...eleitosInst.map((l) => l.ano)) : null;
-  const instrucao = anoInst !== null ? instrucaoComparada(eleitosInst, comoObjetos<LinhaPopulacaoInstrucao>(q4?.populacao), anoInst) : null;
+  const anoGeral = eleitosEstado.length ? Math.max(...eleitosEstado.map((l) => l.ano)) : null;
+  const camaras = anoInst !== null ? camarasXPopulacao(eleitosInst, popInst, municipios, anoInst) : null;
+  const textoP4 = (chave: string, valores: Record<string, string | number | null | undefined> = {}) => preencher(METODOLOGIA.p4.cartao?.[chave] ?? "", valores);
+  const exCam = camaras?.exemplo;
+  const cartaoP4 = camaras && (
+    <aside className="caso" aria-labelledby="h-caso-p4">
+      <h3 id="h-caso-p4"><Trechos t={textoP4("titulo", { n: deCada100(camaras.camaraMaior / camaras.cidades), ano: camaras.ano })} /></h3>
+      {exCam && (
+        <>
+          <p><Trechos t={textoP4("exemplo", { nome: exCam.nome, uf: exCam.uf, sup: exCam.comSuperior, ver: exCam.vereadores, adultos: inteiro(exCam.adultos), pop: deCada100(exCam.partePopulacao) })} /></p>
+          <BarrasExemplo
+            itens={[
+              { chave: "camara", valor: exCam.parteCamara, texto: <><b>{deCada100(exCam.parteCamara)} de cada 100</b> vereadores eleitos em {camaras.ano}</> },
+              { chave: "adultos", valor: exCam.partePopulacao, texto: <><b>{deCada100(exCam.partePopulacao)} de cada 100</b> adultos (18 anos ou mais) no Censo 2022</> },
+            ]}
+            descricao={`${exCam.nome} (${exCam.uf}): curso superior completo entre ${deCada100(exCam.parteCamara)} de cada 100 vereadores eleitos em ${camaras.ano} e entre ${deCada100(exCam.partePopulacao)} de cada 100 adultos no Censo 2022.`}
+          />
+        </>
+      )}
+      <p><Trechos t={textoP4("outro", { semSuperior: inteiro(camaras.semSuperior), ano: camaras.ano })} /></p>
+      {exCam?.id_municipio != null && (
+        <Link className="secao-acao" href={`/mapa?ver=instrucao&ano=${camaras.ano}&uf=${exCam.uf}&mun=${exCam.id_municipio}#mapa`}>Ver {exCam.nome} no mapa<Icone nome="seta" /></Link>
+      )}
+      <p className="caso-ressalva">{METODOLOGIA.p4.cartao?.ressalva}</p>
+    </aside>
+  );
+  // a escada do cargo: vereadores e prefeitos da última municipal, deputados estaduais e federais da geral do Censo (2022)
+  const recsP4: (Recorte | null)[] = [
+    { linhas: eleitosInst, ano: anoInst, cargo: "Vereador", rotulo: "Vereadores", quem: "vereadores", municipal: true },
+    { linhas: eleitosInst, ano: anoInst, cargo: "Prefeito", rotulo: "Prefeitos", quem: "prefeitos", municipal: true },
+    { linhas: eleitosEstado, ano: anoGeral, cargo: "Deputado estadual", rotulo: "Deputados estaduais", quem: "deputados estaduais", municipal: false },
+    { linhas: eleitosEstado, ano: anoGeral, cargo: "Deputado federal", rotulo: "Deputados federais", quem: "deputados federais", municipal: false },
+  ].map(({ linhas, ano, cargo, rotulo: nome, quem, municipal }) => {
+    const i = ano !== null ? instrucaoComparada(linhas, popInst, ano, cargo) : null;
+    if (!i || ano === null) return null;
+    const rotulo = `${nome} ${ano}`;
+    return {
+      rotulo,
+      manchete: manchete("p4", "padrao", { ano, quem, eleitos: deCada100(i.eleitos[3]), populacao: deCada100(i.populacao[3]), vezes: vezes(i.eleitos[3], i.populacao[3]) }),
+      grafico: (
+        <figure className="grafico">
+          <BarrasPares eleitos={i.eleitos} populacao={i.populacao} rotulos={[`${nome} eleitos em ${ano}`, "População de 18 anos ou mais"]} destaque={3}
+            descricao={`De cada 100, por grau de instrução. ${nome} eleitos em ${ano}: ${i.eleitos.map((v) => Math.round(v * 100)).join(", ")}. População: ${i.populacao.map((v) => Math.round(v * 100)).join(", ")}; na ordem até fundamental incompleto, fundamental completo, médio completo e superior completo.`} />
+        </figure>
+      ),
+      acao: municipal
+        ? { rotulo: "Comparar município a município", href: `/mapa?ver=instrucao&ano=${ano}#mapa` }
+        : { rotulo: "Ver a instrução da população no mapa", href: "/mapa?ver=instrucao#mapa" },
+      extra: cartaoP4,
+    };
+  });
 
   // ---------- P7: para que lado pendem os votos (q7_vies): as faixas de deputado federal e a régua dos cargos ----------
   const partidosP7 = comoObjetos<LinhaPartidoQ7>(q7?.partidos);
@@ -655,43 +759,16 @@ export default async function Inicio() {
     ),
     p10: (
       <Secao
-        id="p10" fonte="TSE · candidaturas 1998–2026" titulo="Quanto dura uma carreira política?" variante="secao--larga secao--chao"
+        id="p10" fonte={vitQ10 ? `TSE · candidaturas ${vitQ10.de}–${vitQ10.ate_ano}` : "TSE · candidaturas"} titulo="Quanto dura uma carreira política?" variante="secao--larga secao--chao"
         acao={{ rotulo: "Ver a carreira de um candidato", href: "/candidatos" }}
-        recortes={[c10 && carreira.eleitos.length > 1 && {
-          rotulo: "Carreira",
-          manchete: manchete("p10", "padrao", { turma, disputam: deCada100(c10.candidato), anos: c10.anos, elegem: deCada100(c10.eleito) }),
-          grafico: (
-            <figure className="grafico">
-              <CurvaCarreira
-                series={[
-                  { chave: "ec", rotulo: "estreou eleito: ainda disputa", pts: carreira.eleitos, campo: "candidato" },
-                  { chave: "ee", rotulo: "estreou eleito: ainda se elege", pts: carreira.eleitos, campo: "eleito", tracejado: true },
-                  { chave: "nc", rotulo: "não se elegeu: ainda disputa", pts: carreira.naoEleitos, campo: "candidato" },
-                ]}
-                descricao={`De cada 100 pessoas da turma de ${turma}, quantas ainda disputavam e quantas ainda se elegiam a cada eleição depois da estreia. Quem estreou eleito: ${deCada100(c10.candidato)} ainda disputavam ${c10.anos} anos depois.`}
-              />
-              <figcaption className="nota">De cada 100 pessoas da turma, anos depois da estreia.</figcaption>
-            </figure>
-          ),
-          acao: { rotulo: "Ver a carreira de um candidato", href: "/candidatos" },
-        }]}
+        controle={{ legenda: "Cargo" }} recortes={recsP10}
       />
     ),
     p4: (
       <Secao
         id="p4" fonte="TSE e IBGE · Censo 2022" titulo="Os eleitos estudaram mais que a população?" variante="secao--dir"
         acao={{ rotulo: "Comparar município a município", href: "/mapa?ver=instrucao#mapa" }}
-        recortes={[instrucao && anoInst !== null && {
-          rotulo: "Instrução",
-          manchete: manchete("p4", "padrao", { ano: anoInst, eleitos: deCada100(instrucao.eleitos[3]), populacao: deCada100(instrucao.populacao[3]) }),
-          grafico: (
-            <figure className="grafico">
-              <BarrasPares eleitos={instrucao.eleitos} populacao={instrucao.populacao} rotulos={[`Eleitos em ${anoInst}`, "População de 18 anos ou mais"]}
-                descricao={`De cada 100, por grau de instrução. Eleitos: ${instrucao.eleitos.map((v) => Math.round(v * 100)).join(", ")}. População: ${instrucao.populacao.map((v) => Math.round(v * 100)).join(", ")}; na ordem até fundamental incompleto, fundamental completo, médio completo e superior completo.`} />
-            </figure>
-          ),
-          acao: { rotulo: "Comparar município a município", href: `/mapa?ver=instrucao&ano=${anoInst}#mapa` },
-        }]}
+        controle={{ legenda: "Eleitos" }} recortes={recsP4}
       />
     ),
     p6: (
