@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
-import { Rolar } from "@/components/Rolar";
+import { Nome, Simbolo } from "@/components/Logotipo";
 import { Icone } from "@/components/Icone";
 import { BotaoBusca } from "@/components/inicio/BotaoBusca";
 import { IndiceTeclas } from "@/components/inicio/IndiceTeclas";
@@ -755,18 +755,12 @@ export default async function Inicio() {
           </svg>
         )}
         <div className="abertura-texto">
-          {abst ? (
-            <h1 id="h-abertura">
-              <span className="manchete-num"><Rolar valor={deCada100(abst.ultimo.taxa)} /></span>
-              <span className="manchete-resto">de cada 100 eleitores dos seis estados não foram votar em {abst.ultimo.ano}.</span>
-              <span className="etiqueta-fonte">TSE · 1º turno · {abst.ultimo.ano}</span>
-            </h1>
-          ) : (
-            <h1 id="h-abertura"><span className="manchete-resto">As eleições de seis estados, de 1998 a 2026, em perguntas.</span></h1>
-          )}
+          <h1 id="h-abertura" className="abertura-marca">
+            <Simbolo /><Nome /><span className="sr-only">Anatomia do Voto</span>
+          </h1>
           <p className="abertura-lead">
-            {abst && <>São <strong>{inteiro(abst.ultimo.abstencoes)}</strong> pessoas aptas que não apareceram no 1º turno. </>}
-            Esta página responde, com os dados abertos do TSE, às perguntas que vêm depois: quem falta, quanto custa uma cadeira, quem se elege e quanto dura uma carreira. Cada tecla da urna é uma pergunta; Confirma procura a sua cidade.
+            Um raio-x das eleições de <strong>seis estados brasileiros, de 1998 a 2026</strong>, feito com os dados abertos do TSE e os Censos do IBGE.
+            Dez perguntas sobre quem vota, quem se candidata, quanto custa uma campanha e quem chega ao poder: cada tecla da urna abre uma delas, e Confirma procura a sua cidade.
           </p>
         </div>
 
