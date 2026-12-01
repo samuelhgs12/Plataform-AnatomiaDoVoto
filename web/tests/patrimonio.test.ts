@@ -5,6 +5,7 @@ import {
   legendaPrefeito, listaDe, listaDeCandidatos, listaDoRecorte, marcasLog, medianaPonderada, medianasDeCandidatos, medianasDoRecorte, metadeDaCidade,
   metadeMaisRica, naEscalaLog, posicaoDoEleito, quemTinha, recorteDaDisputa, serieDisputa, serieMaisRico, serieMetade, serieMetadeCidade,
   taxaDoTopo, textoPosicao, topoDaComposicao, tituloP2, valorTipico, vitoriaDoMaisRico, cardDoTopo, cardOutraVariante, vezesPatrimonio, rotuloRespostaP2, type GrupoComposicao,
+  ondeVitoria, respostaPorVitoria, rotuloSerieP2, unidadeVitoria,
   type CandidatoP2, type LinhaDecil, type LinhaDisputa, type LinhaLista, type LinhaMedianas, type LinhaPares, type LinhaPosicao, type LinhaVereadorCidade,
 } from "../src/lib/patrimonio";
 
@@ -95,6 +96,48 @@ describe("vitoriaDoMaisRico", () => {
     expect(v).toMatchObject({ comparaveis: 3, venceu: 1, eleitoTinha: 1 });
     expect(v.parte).toBeCloseTo(1 / 3);
     expect(v.fora.um_candidato).toBe(1);
+  });
+});
+
+describe("ondeVitoria", () => {
+  it("prefeito conta cidades; governador e senador, disputas", () => {
+    expect(ondeVitoria("Prefeito")).toBe("das cidades");
+    expect(ondeVitoria("Senador")).toBe("das disputas");
+  });
+});
+
+describe("respostaPorVitoria", () => {
+  it("prefeito no estado ou nos seis; governador e senador só nos seis; numa cidade, nunca", () => {
+    expect(respostaPorVitoria("Prefeito", { uf: "PE" })).toBe(true);
+    expect(respostaPorVitoria("Prefeito", {})).toBe(true);
+    expect(respostaPorVitoria("Prefeito", { uf: "PE", mun: true })).toBe(false);
+    expect(respostaPorVitoria("Governador", {})).toBe(true);
+    expect(respostaPorVitoria("Governador", { uf: "MG" })).toBe(false);
+    expect(respostaPorVitoria("Vereador", {})).toBe(false);
+  });
+});
+
+describe("unidadeVitoria", () => {
+  it("diz onde e quantas, com milhar", () => {
+    const v = vitoriaDoMaisRico([disp({}), disp({ pos_eleito: 2 })], { anos: [2024], cargo: "Prefeito" });
+    expect(unidadeVitoria(v, "Prefeito")).toBe("das cidades elegeram o candidato mais rico (1 de 2)");
+    expect(unidadeVitoria({ ...v, venceu: 1200, comparaveis: 2500 }, "Senador")).toBe("das disputas elegeram o candidato mais rico (1.200 de 2.500)");
+  });
+});
+
+describe("rotuloSerieP2", () => {
+  it("metade mais rica, cidades ou disputas", () => {
+    expect(rotuloSerieP2("Deputado federal")).toBe("Eleitos na metade mais rica");
+    expect(rotuloSerieP2("Prefeito")).toBe("Cidades que elegeram o mais rico");
+    expect(rotuloSerieP2("Governador")).toBe("Disputas em que o mais rico venceu");
+  });
+});
+
+describe("escada sem estado (os seis estados)", () => {
+  it("soma as disputas de todos os estados; com estado, só o dele", () => {
+    const linhas = [dec({ uf: "PE", decil: 10, candidatos: 10, eleitos: 4 }), dec({ uf: "MG", decil: 10, candidatos: 30, eleitos: 2 })];
+    expect(metadeMaisRica(escada(linhas, { anos: [2024], cargo: "Vereador" })).candidatos).toBe(40);
+    expect(metadeMaisRica(escada(linhas, { anos: [2024], cargo: "Vereador", uf: "PE" })).candidatos).toBe(10);
   });
 });
 
@@ -321,6 +364,7 @@ describe("cardOutraVariante", () => {
   it("sem cargo ativo: mostra com todos; prefeito fala das cidades; sem a outra, null", () => {
     expect(cardOutraVariante("Deputado estadual", true, "metade", 0.68, 0.79)).toMatchObject({ titulo: "Com todos", valor: "79%", compara: "sem quem já era deputado estadual: 68%" });
     expect(cardOutraVariante("Prefeito", false, "vitoria", 0.53, 0.51)?.unidade).toBe("das cidades elegeram o mais rico");
+    expect(cardOutraVariante("Governador", false, "vitoria", 0.5, 0.4)?.unidade).toBe("das disputas elegeram o mais rico");
     expect(cardOutraVariante("Vereador", false, "metade", 0.6, null)).toBeNull();
     expect(cardOutraVariante("Vereador", false, "metade", null, 0.6)?.compara).toBeNull();
   });

@@ -158,6 +158,29 @@ export function posicaoDoEleito(d: LinhaDisputa, { semCargo = false } = {}): Pos
 export interface VitoriaMaisRico { comparaveis: number; venceu: number; parte: number | null; categorias: Record<CategoriaEleito, number>; fora: Record<MotivoFora, number>; eleitoTinha: number }
 
 /** Em quantas disputas do recorte o candidato mais rico venceu (entre as comparáveis), e o que ficou de fora e por quê. */
+/** Onde o mais rico venceu: "das cidades" (prefeito) ou "das disputas" (governador e senador, uma por estado). */
+export const ondeVitoria = (cargo: string): string => (cargo === "Prefeito" ? "das cidades" : "das disputas");
+
+/**
+ * Se a resposta é "o mais rico venceu?" (contando disputas): prefeito no estado ou nos seis estados, e governador e
+ * senador nos seis estados (as disputas de todos os estados juntas). Num estado, governador e senador têm uma disputa
+ * só (a posição do eleito); numa cidade, prefeito também.
+ */
+export function respostaPorVitoria(cargo: string, { uf, mun }: { uf?: string; mun?: boolean }): boolean {
+  if (mun) return false;
+  return cargo === "Prefeito" || (ehMajoritarioP2(cargo) && !uf);
+}
+
+/** A unidade do número da resposta "o mais rico venceu": "das cidades elegeram o candidato mais rico (94 de 176)". */
+export function unidadeVitoria(v: VitoriaMaisRico, cargo: string): string {
+  return `${ondeVitoria(cargo)} elegeram o candidato mais rico (${v.venceu.toLocaleString("pt-BR")} de ${v.comparaveis.toLocaleString("pt-BR")})`;
+}
+
+/** O título da série ao longo do tempo: a metade mais rica (vereador e deputados) ou as disputas que elegeram o mais rico. */
+export function rotuloSerieP2(cargo: string): string {
+  return !ehMajoritarioP2(cargo) ? "Eleitos na metade mais rica" : cargo === "Prefeito" ? "Cidades que elegeram o mais rico" : "Disputas em que o mais rico venceu";
+}
+
 export function vitoriaDoMaisRico(ds: LinhaDisputa[], f: FiltroP2, { semCargo = false } = {}): VitoriaMaisRico {
   const categorias: Record<CategoriaEleito, number> = { primeiro: 0, segundo: 0, abaixo: 0, sem_bens: 0, fora: 0 };
   const fora: Record<MotivoFora, number> = { um_candidato: 0, sem_eleito: 0, reeleicao: 0, ninguem_declarou: 0 };
@@ -347,7 +370,7 @@ export function cardOutraVariante(cargo: string, semCargo: boolean, tipo: "metad
   return {
     titulo: semCargo ? "Com todos" : rotuloSemCargo(cargo),
     valor: pct(outra),
-    unidade: tipo === "metade" ? "na metade mais rica" : "das cidades elegeram o mais rico",
+    unidade: tipo === "metade" ? "na metade mais rica" : `${ondeVitoria(cargo)} elegeram o mais rico`,
     compara: atual === null ? null : `${semCargo ? `sem ${quemTinha(cargo)}` : "com todos"}: ${pct(atual)}`,
   };
 }
@@ -511,8 +534,7 @@ export function fraseSerie(com: PontoSerie[], sem: PontoSerie[] | null, cargo: s
   if (!ultimo) return null;
   const outro = sem?.find((p) => p.ano === ultimo.ano)?.valor ?? null;
   if (ehMajoritarioP2(cargo)) {
-    const onde = cargo === "Prefeito" ? "das cidades" : "das disputas";
-    return `Em ${ultimo.ano}, o mais rico venceu em ${Math.round(ultimo.valor! * 100)}% ${onde}${outro === null ? "" : `; sem disputas com reeleição, ${Math.round(outro * 100)}%`}`;
+    return `Em ${ultimo.ano}, o mais rico venceu em ${Math.round(ultimo.valor! * 100)}% ${ondeVitoria(cargo)}${outro === null ? "" : `; sem disputas com reeleição, ${Math.round(outro * 100)}%`}`;
   }
   const dez = (v: number) => Math.round(v * 10);
   return `Em ${ultimo.ano}, ${dez(ultimo.valor!)} em cada 10 eleitos estavam na metade mais rica${outro === null ? "" : `; sem quem já tinha o cargo, ${dez(outro)} em cada 10`}`;
