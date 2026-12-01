@@ -3,10 +3,11 @@
 // posição carregam a mesma informação). As animações de entrada moram em app/inicio.css, atrás de
 // prefers-reduced-motion, e partem do estado já visível.
 import type { CSSProperties, ReactNode } from "react";
+import Link from "next/link";
 import { caminho, escala, espalhar } from "@/lib/grafico";
 import { hemiciclo, FAIXAS_VIES, type Faixa, type Renovacao } from "@/lib/legislativo";
 import { NIVEIS } from "@/lib/instrucao";
-import { ladoProporcional, ROTULO_PROPAGANDA, type PontoCarreira, type TipoPropaganda } from "@/lib/inicio";
+import { ladoProporcional, ROTULO_PROPAGANDA, type CarreiraExtremo, type GrupoDestino, type TipoPropaganda } from "@/lib/inicio";
 
 
 const css = (o: Record<string, string | number>) => o as CSSProperties;
@@ -245,54 +246,65 @@ export function LegendaRenovacao({ contagem }: { contagem: Record<Renovacao, num
   );
 }
 
-// ---------- P10: curva da carreira ----------
+// ---------- P10: o destino de 100 eleitos ----------
 
-export function CurvaCarreira({ series, descricao }: { series: { chave: string; rotulo: string; tracejado?: boolean; pts: PontoCarreira[]; campo: "candidato" | "eleito" }[]; descricao: string }) {
-  const L = 960, A = 320, m = { e: 40, d: 16, c: 18, b: 34 };
-  const maxAnos = Math.max(...series.flatMap((s) => s.pts.map((p) => p.anos)));
-  const x = escala(0, maxAnos, m.e, L - m.d);
-  const y = escala(0, 1, A - m.b, m.c);
+/**
+ * A grade de 100 da pergunta 10: cada quadrado é um eleito, na ordem dos grupos (reeleitos primeiro, em laranja). A
+ * legenda escreve o número de cada grupo; os grupos também se distinguem pela forma (cheio, vazado, hachurado).
+ */
+export function GradeDestino({ grupos, descricao }: { grupos: { grupo: GrupoDestino; rotulo: string; de100: number }[]; descricao: string }) {
+  const celulas = grupos.flatMap((g) => Array<GrupoDestino>(g.de100).fill(g.grupo));
   return (
-    <>
-    <ul className="cc-legenda" aria-hidden="true">
-      {series.map((s) => (
-        <li key={s.chave} className={`cc-${s.chave}`}>
-          <svg viewBox="0 0 28 8"><path d="M1 4H27" className={s.tracejado ? "tracejado-fixo" : undefined} /></svg>{s.rotulo}
-        </li>
-      ))}
-    </ul>
-    <svg className="curva-carreira" viewBox={`0 0 ${L} ${A}`} role="img" aria-label={descricao}>
-      {[0, 0.25, 0.5, 0.75, 1].map((v) => (
-        <g key={v} className="cc-grade">
-          <line x1={m.e} x2={L - m.d} y1={y(v)} y2={y(v)} />
-          <text x={m.e - 8} y={y(v) + 4} textAnchor="end">{Math.round(v * 100)}</text>
-        </g>
-      ))}
-      {Array.from({ length: Math.floor(maxAnos / 4) + 1 }, (_, i) => i * 4).map((a) => (
-        <text key={a} className="cc-ano" x={x(a)} y={A - 10} textAnchor="middle">{a === 0 ? "estreia" : `+${a}`}</text>
-      ))}
-      {series.map((s, k) => {
-        const pts = s.pts.map((p) => ({ x: x(p.anos), y: y(p[s.campo]) }));
-        return (
-          <g key={s.chave} className={`cc-serie cc-${s.chave}`}>
-            <path className={`desenha${s.tracejado ? " tracejado" : ""}`} d={caminho(pts)} pathLength={1} style={css({ "--atraso": `${k * 300}ms` })} />
-          </g>
-        );
-      })}
-    </svg>
-    </>
+    <div className="grade-tipos grade-destino">
+      <div className="grade-tipos-celulas" role="img" aria-label={descricao}>
+        {celulas.map((g, i) => <i key={i} className={`gd-${g}`} style={css({ "--i": i })} />)}
+      </div>
+      <ul className="grade-tipos-legenda">
+        {grupos.map((g) => (
+          <li key={g.grupo}><i className={`gd-${g.grupo}`} aria-hidden="true" /><b>{g.de100}</b> {g.rotulo}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * As carreiras dos extremos, uma linha por pessoa: uma casa por eleição da base, cheia quando venceu, vazada quando
+ * perdeu e só um ponto quando não disputou. O nome leva ao perfil, onde a mesma carreira aparece em detalhe.
+ */
+export function LinhasCarreira({ pessoas, legenda = true }: { pessoas: CarreiraExtremo[]; legenda?: boolean }) {
+  const anos = pessoas[0]?.anos.map((a) => a.ano) ?? [];
+  return (
+    <div className="linhas-carreira">
+      <ol>
+        {pessoas.map((p, k) => (
+          <li key={p.id} style={css({ "--i": k })}>
+            <Link className="lc-quem" href={`/candidato/${p.id}`}><b>{p.nome}</b> <small>{p.uf}</small></Link>
+            <span className="lc-casas" style={css({ "--n": anos.length })} role="img"
+              aria-label={`${p.nome} (${p.uf}), de ${anos[0]} a ${anos.at(-1)}: ${p.disputas} eleições disputadas, ${p.mandatos} vencidas. ${p.anos.filter((a) => a.cargo).map((a) => `${a.ano}, ${a.cargo}, ${a.eleito ? "eleito" : "não eleito"}`).join("; ")}.`}>
+              {p.anos.map((a, i) => (
+                <i key={a.ano} className={a.eleito === null ? "lc-fora" : a.eleito ? "lc-venceu" : "lc-perdeu"} style={css({ "--j": i })} title={`${a.ano}: ${a.cargo ? `${a.cargo}, ${a.eleito ? "eleito" : "não eleito"}` : "não disputou"}`} />
+              ))}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="lc-eixo" aria-hidden="true"><span /><span className="lc-anos" style={css({ "--n": anos.length })}><span>{anos[0]}</span><span>{anos.at(-1)}</span></span></p>
+      {legenda && <p className="lc-legenda" aria-hidden="true"><span><i className="lc-venceu" />venceu</span><span><i className="lc-perdeu" />perdeu</span><span><i className="lc-fora" />não disputou</span></p>}
+    </div>
   );
 }
 
 // ---------- P4: graus de instrução, eleitos × população ----------
 
-export function BarrasPares({ eleitos, populacao, descricao, rotulos }: { eleitos: number[]; populacao: number[]; descricao: string; rotulos: [string, string] }) {
+/** Os graus lado a lado; `destaque` (o índice do grau) pinta a barra dos eleitos daquele grau na cor de destaque. */
+export function BarrasPares({ eleitos, populacao, descricao, rotulos, destaque }: { eleitos: number[]; populacao: number[]; descricao: string; rotulos: [string, string]; destaque?: number }) {
   return (
     <div className="barras-pares" role="img" aria-label={descricao}>
       <p className="bp-chaves" aria-hidden="true"><span className="bp-e">{rotulos[0]}</span><span className="bp-p">{rotulos[1]}</span></p>
       <ol>
         {NIVEIS.map((n, i) => (
-          <li key={n.nivel} style={css({ "--i": i })}>
+          <li key={n.nivel} className={i === destaque ? "bp-destaque" : undefined} style={css({ "--i": i })}>
             <span className="bp-nivel">{n.rotulo}</span>
             <span className="bp-linha bp-e" style={css({ "--p": eleitos[i] })}><i /><b>{Math.round(eleitos[i] * 100)}</b></span>
             <span className="bp-linha bp-p" style={css({ "--p": populacao[i] })}><i /><b>{Math.round(populacao[i] * 100)}</b></span>

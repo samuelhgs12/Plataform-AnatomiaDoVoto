@@ -4,7 +4,7 @@ import { mediana, porteDe, PORTES, type LinhaResumo } from "./territorio";
 import { censoDoAno, classe, correlacao, indicadoresPorMunicipio, nomeProprio, quantis, somarParticipacao, taxaDe, type LinhaIndicador, type LinhaMunicipio, type LinhaParticipacao } from "./abstencao";
 import type { LinhaLegenda } from "./legenda";
 import { faixaVies, posicaoNaEscala, type LinhaCadeira, type Casa, type Faixa, type Renovacao } from "./legislativo";
-import { perfilEleitos, perfilPopulacao, partes, type LinhaEleitosInstrucao, type LinhaPopulacaoInstrucao } from "./instrucao";
+import { perfilEleitos, perfilPopulacao, partes, type LinhaEleitosEstado, type LinhaEleitosInstrucao, type LinhaPopulacaoInstrucao } from "./instrucao";
 import { idadePorMunicipio, medirIdade, parear, serieVies, votadosPorMunicipio, type ChaveCargo, type LinhaEleitorado, type LinhaVies, type LinhaVotados } from "./vies";
 
 // ---------- As teclas: cada pergunta do dossiê é uma tecla do teclado da urna ----------
@@ -519,43 +519,161 @@ export function renovacaoDaCasa(linhas: LinhaCadeira[], ano: number, casa: Casa)
   return { total: ordem.length, contagem, ordem };
 }
 
-// ---------- P10: carreira (q10, tabela permanencia) ----------
+// ---------- P10: o que acontece depois de um mandato (q10_carreira) ----------
 
-export interface LinhaPermanencia { turma: number; anos_desde_estreia: number; estreou_eleito: boolean; n_turma: number; ainda_candidato: number; ainda_eleito: number }
-export interface PontoCarreira { anos: number; candidato: number; eleito: number }
+export type DestinoQ10 = "reeleito" | "perdeu_reeleicao" | "outro_eleito" | "outro_perdeu" | "limite" | "nao_disputou";
+export interface LinhaDestinoQ10 { cargo: string; ano_mandato: number; ano_seguinte: number; destino: DestinoQ10; n: number }
+export interface LinhaExclusaoQ10 { cargo: string; ano_mandato: number; ano_seguinte: number; uf: string; mandatos: number }
+export interface LinhaVitoriasQ10 { ate: number; pessoas: number; uma_vez: number; eleicoes: number; de: number; ate_ano: number }
+export interface LinhaExtremoQ10 { tipo: "sem_vitoria" | "recorde"; id_candidato: number; nome: string; uf: string; disputas: number; mandatos: number; estreia: number; ultimo_ano: number; cargos: string }
+export interface LinhaExtremoAnoQ10 { id_candidato: number; ano: number; cargo: string; eleito: boolean }
 
-/**
- * Quantos da turma de estreia ainda disputavam (e ainda se elegiam) N anos depois, separando quem estreou eleito de
- * quem não. Soma estados e gêneros.
- */
-export function curvaCarreira(linhas: LinhaPermanencia[], turma: number): { eleitos: PontoCarreira[]; naoEleitos: PontoCarreira[]; nEleitos: number; nNao: number } {
-  const curva = (estreou: boolean) => {
-    const m = new Map<number, { n: number; c: number; e: number }>();
-    for (const l of linhas) {
-      if (l.turma !== turma || l.estreou_eleito !== estreou) continue;
-      const s = m.get(l.anos_desde_estreia) ?? { n: 0, c: 0, e: 0 };
-      s.n += Number(l.n_turma); s.c += Number(l.ainda_candidato); s.e += Number(l.ainda_eleito);
-      m.set(l.anos_desde_estreia, s);
-    }
-    const pts = [...m.entries()].sort((a, b) => a[0] - b[0]).filter(([, s]) => s.n > 0)
-      .map(([anos, s]) => ({ anos, candidato: s.c / s.n, eleito: s.e / s.n }));
-    return { pts, n: m.get(0)?.n ?? 0 };
-  };
-  const e = curva(true), n = curva(false);
-  return { eleitos: e.pts, naoEleitos: n.pts, nEleitos: e.n, nNao: n.n };
+/** Os cargos da seção, na ordem do controle, com o plural da manchete. */
+export const CARGOS_P10: { cargo: string; plural: string }[] = [
+  { cargo: "Vereador", plural: "vereadores" },
+  { cargo: "Prefeito", plural: "prefeitos" },
+  { cargo: "Deputado estadual", plural: "deputados estaduais" },
+  { cargo: "Deputado federal", plural: "deputados federais" },
+];
+
+/** Os destinos agrupados para a grade de 100, na ordem em que as células se preenchem. */
+export type GrupoDestino = "reeleito" | "outro_eleito" | "perdeu" | "limite" | "fora";
+export const GRUPOS_DESTINO: { grupo: GrupoDestino; rotulo: string; destinos: DestinoQ10[] }[] = [
+  { grupo: "reeleito", rotulo: "se reelegeram", destinos: ["reeleito"] },
+  { grupo: "outro_eleito", rotulo: "se elegeram para outro cargo", destinos: ["outro_eleito"] },
+  { grupo: "perdeu", rotulo: "disputaram e perderam", destinos: ["perdeu_reeleicao", "outro_perdeu"] },
+  { grupo: "limite", rotulo: "estavam no 2º mandato seguido e não podiam tentar o 3º", destinos: ["limite"] },
+  { grupo: "fora", rotulo: "não disputaram", destinos: ["nao_disputou"] },
+];
+
+export interface DestinoMandato {
+  cargo: string; ano: number; seguinte: number; total: number;
+  /** os grupos com alguém, na ordem de GRUPOS_DESTINO; de100 soma 100 (maiores restos) */
+  grupos: { grupo: GrupoDestino; rotulo: string; n: number; de100: number }[];
+  /** de quem tentou a reeleição (mesmo cargo, mesmo lugar), quantos venceram, eleição a eleição */
+  tentaram: { ano: number; seguinte: number; taxa: number }[];
 }
 
-/** O ponto da curva mais perto de N anos (as turmas pares e ímpares não caem sempre no mesmo ano). */
-export const pontoEm = (pts: PontoCarreira[], anos: number) =>
-  pts.length ? pts.reduce((m, p) => (Math.abs(p.anos - anos) < Math.abs(m.anos - anos) ? p : m)) : null;
+/**
+ * O destino de quem se elegeu para o cargo na eleição mais recente que já tem a seguinte na base: de cada 100, quantos
+ * se reelegeram, se elegeram para outro cargo, perderam ou não disputaram. E, em todas as eleições, a taxa de vitória
+ * de quem tentou a reeleição (reeleitos ÷ reeleitos + derrotados na reeleição). null sem mandatos do cargo.
+ */
+export function destinoDoMandato(linhas: LinhaDestinoQ10[], cargo: string): DestinoMandato | null {
+  const doCargo = linhas.filter((l) => l.cargo === cargo);
+  const anos = [...new Set(doCargo.map((l) => l.ano_mandato))].sort((a, b) => a - b);
+  const ano = anos.at(-1);
+  if (ano === undefined) return null;
+  const soma = (a: number, ds: DestinoQ10[]) => doCargo.filter((l) => l.ano_mandato === a && ds.includes(l.destino)).reduce((s, l) => s + Number(l.n), 0);
+  const ns = GRUPOS_DESTINO.map((g) => soma(ano, g.destinos));
+  const total = ns.reduce((s, n) => s + n, 0);
+  if (total <= 0) return null;
+  const de100 = maioresRestos(ns);
+  const tentaram = anos.flatMap((a) => {
+    const r = soma(a, ["reeleito"]), p = soma(a, ["perdeu_reeleicao"]);
+    const seguinte = doCargo.find((l) => l.ano_mandato === a)!.ano_seguinte;
+    return r + p > 0 ? [{ ano: a, seguinte, taxa: r / (r + p) }] : [];
+  });
+  return {
+    cargo, ano, seguinte: doCargo.find((l) => l.ano_mandato === ano)!.ano_seguinte, total,
+    grupos: GRUPOS_DESTINO.flatMap((g, i) => (ns[i] > 0 ? [{ grupo: g.grupo, rotulo: g.rotulo, n: ns[i], de100: de100[i] }] : [])),
+    tentaram,
+  };
+}
+
+/** A taxa de quem tentou a reeleição na eleição mais recente é a maior (ou a menor) da série? null com menos de 3 eleições. */
+export function recordeReeleicao(tentaram: { taxa: number }[]): "maior" | "menor" | null {
+  if (tentaram.length < 3) return null;
+  const ult = tentaram.at(-1)!.taxa, antes = tentaram.slice(0, -1).map((t) => t.taxa);
+  return ult > Math.max(...antes) ? "maior" : ult < Math.min(...antes) ? "menor" : null;
+}
+
+/** As UFs fora da conta no ciclo mostrado (sem resultado na eleição seguinte), em ordem de sigla. */
+export const exclusoesDoCiclo = (linhas: LinhaExclusaoQ10[], cargo: string, ano: number) =>
+  [...new Set(linhas.filter((l) => l.cargo === cargo && l.ano_mandato === ano).map((l) => l.uf))].sort();
+
+/** Uma pessoa do cartão de extremos, com a linha do tempo de todas as eleições da base (null = não disputou). */
+export interface CarreiraExtremo {
+  id: number; nome: string; uf: string; disputas: number; mandatos: number; cargos: string[];
+  anos: { ano: number; cargo: string | null; eleito: boolean | null }[];
+}
+
+/**
+ * Os dois extremos da carreira (q10_carreira): quem mais disputou sem nunca se eleger e quem mais se elegeu, cada um com
+ * uma linha do tempo de `de` a `ate`, de 2 em 2 anos. O nome vem como nome próprio.
+ */
+export function extremosCarreira(extremos: LinhaExtremoQ10[], anos: LinhaExtremoAnoQ10[], de: number, ate: number): { semVitoria: CarreiraExtremo[]; recorde: CarreiraExtremo[] } {
+  const eleicoes = Array.from({ length: Math.floor((ate - de) / 2) + 1 }, (_, i) => de + i * 2);
+  const montar = (x: LinhaExtremoQ10): CarreiraExtremo => {
+    const dela = new Map(anos.filter((a) => a.id_candidato === x.id_candidato).map((a) => [a.ano, a]));
+    return {
+      id: x.id_candidato, nome: nomeProprio(x.nome), uf: x.uf, disputas: Number(x.disputas), mandatos: Number(x.mandatos),
+      cargos: x.cargos ? x.cargos.split(", ") : [],
+      anos: eleicoes.map((ano) => { const a = dela.get(ano); return { ano, cargo: a?.cargo ?? null, eleito: a ? !!a.eleito : null }; }),
+    };
+  };
+  return { semVitoria: extremos.filter((x) => x.tipo === "sem_vitoria").map(montar), recorde: extremos.filter((x) => x.tipo === "recorde").map(montar) };
+}
+
+/** "vereador, deputado estadual e prefeito": os cargos em minúsculas, numa lista. */
+export const listaCargos = (cargos: string[]) => new Intl.ListFormat("pt-BR").format(cargos.map((c) => c.toLocaleLowerCase("pt-BR")));
 
 // ---------- P4: instrução (q4) ----------
 
-/** Os quatro graus de instrução dos eleitos (prefeito e vereador) do ano ao lado dos da população de 18 anos ou mais. */
-export function instrucaoComparada(eleitos: LinhaEleitosInstrucao[], populacao: LinhaPopulacaoInstrucao[], ano: number): { eleitos: number[]; populacao: number[]; nEleitos: number } | null {
-  const pe = perfilEleitos(eleitos, { ano }), pp = perfilPopulacao(populacao);
+/** Os quatro graus de instrução dos eleitos do ano (só os do cargo, se pedido; municipais ou deputados de `eleitos_estado`) ao lado dos da população de 18 anos ou mais. */
+export function instrucaoComparada(eleitos: LinhaEleitosEstado[], populacao: LinhaPopulacaoInstrucao[], ano: number, cargo?: string): { eleitos: number[]; populacao: number[]; nEleitos: number } | null {
+  const pe = perfilEleitos(eleitos, { ano, cargo }), pp = perfilPopulacao(populacao);
   if (!pe.total || !pp.total) return null;
   return { eleitos: partes(pe), populacao: partes(pp), nEleitos: pe.total };
+}
+
+/** "3,4": quantas vezes a parte dos eleitos é a da população, com uma casa. */
+export const vezes = (a: number, b: number) => (b > 0 ? (a / b).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : null);
+
+export interface ExemploCamara {
+  cod_ibge: string; nome: string; uf: string; id_municipio: number | null;
+  vereadores: number; comSuperior: number; adultos: number; parteCamara: number; partePopulacao: number;
+}
+
+/**
+ * A câmara de vereadores eleita no ano ao lado da população adulta, cidade a cidade (parte com curso superior completo):
+ * em quantas a câmara tem parte maior, em quantas nenhum vereador tem superior, e o exemplo, a cidade em que a câmara
+ * mais se distancia (em vezes) da população, entre as com pelo menos `minAdultos` adultos. null sem cidades com os dois.
+ */
+export function camarasXPopulacao(eleitos: LinhaEleitosInstrucao[], populacao: LinhaPopulacaoInstrucao[], municipios: LinhaMunicipio[], ano: number, minAdultos = 5000): {
+  ano: number; cidades: number; camaraMaior: number; semSuperior: number; exemplo: ExemploCamara | null;
+} | null {
+  const cam = new Map<string, { uf: string; n: number; sup: number }>();
+  for (const l of eleitos) {
+    if (l.ano !== ano || l.cargo !== "Vereador") continue;
+    const c = cam.get(l.cod_ibge) ?? { uf: l.uf, n: 0, sup: 0 };
+    c.n += Number(l.eleitos); if (l.nivel === 4) c.sup += Number(l.eleitos);
+    cam.set(l.cod_ibge, c);
+  }
+  const pop = new Map<string, { n: number; sup: number }>();
+  for (const l of populacao) {
+    const p = pop.get(l.cod_ibge) ?? { n: 0, sup: 0 };
+    p.n += Number(l.populacao); if (l.nivel === 4) p.sup += Number(l.populacao);
+    pop.set(l.cod_ibge, p);
+  }
+  const cidades = [...cam.entries()].flatMap(([ibge, c]) => {
+    const p = pop.get(ibge);
+    return c.n > 0 && p && p.n > 0 ? [{ ibge, c, p, parteCamara: c.sup / c.n, partePopulacao: p.sup / p.n }] : [];
+  });
+  if (!cidades.length) return null;
+  const candidatas = cidades.filter((x) => x.p.n >= minAdultos && x.partePopulacao > 0)
+    .sort((a, b) => b.parteCamara / b.partePopulacao - a.parteCamara / a.partePopulacao || a.ibge.localeCompare(b.ibge));
+  const ex = candidatas[0];
+  const mun = ex ? municipios.find((m) => m.cod_ibge === ex.ibge) : undefined;
+  return {
+    ano, cidades: cidades.length,
+    camaraMaior: cidades.filter((x) => x.parteCamara > x.partePopulacao).length,
+    semSuperior: cidades.filter((x) => x.c.sup === 0).length,
+    exemplo: ex ? {
+      cod_ibge: ex.ibge, nome: nomeProprio(mun?.nome ?? ex.ibge), uf: ex.c.uf, id_municipio: mun?.id_municipio ?? null,
+      vereadores: ex.c.n, comSuperior: ex.c.sup, adultos: ex.p.n, parteCamara: ex.parteCamara, partePopulacao: ex.partePopulacao,
+    } : null,
+  };
 }
 
 // ---------- P6: idade (vies: eleitorado e votados) ----------
