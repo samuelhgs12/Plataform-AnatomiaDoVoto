@@ -16,18 +16,25 @@ CREATE OR REPLACE TEMP TABLE renomeado_q5l AS
 SELECT * FROM (VALUES ('PRB', 'REPUBLICANOS'), ('PR', 'PL'), ('PPS', 'CIDADANIA'), ('PATRI', 'PATRIOTA'),
                       ('PTC', 'AGIR'), ('PMN', 'MOBILIZA'), ('PODE', 'PODEMOS'), ('PC do B', 'PCdoB'), ('PCDOB', 'PCdoB')) t(sigla, partido);
 
+-- as eleições da seção (os dois cargos), separadas numa tabela própria: com o filtro OR (cargo × ano) junto do JOIN
+-- com votos_partido_municipio, o otimizador do DuckDB 1.5.6 falha ("INTERNAL Error: Failed to bind column reference")
+CREATE OR REPLACE TEMP TABLE eleicao_q5l AS
+SELECT e.id_eleicao, e.ano, g.nome AS cargo
+FROM eleicao e
+JOIN cargo g ON g.id_cargo = e.id_cargo
+WHERE e.tipo_eleicao = 'ORDINARIA' AND e.ano BETWEEN 2018 AND 2026
+  AND ((g.nome = 'Deputado federal' AND e.ano % 4 = 2) OR (g.nome = 'Vereador' AND e.ano % 4 = 0));
+
 -- votos por ano, cargo, UF e partido (número), só os dois cargos da seção
 CREATE OR REPLACE TEMP TABLE votos_q5l AS
-SELECT e.ano, g.nome AS cargo, m.uf, p.numero, v.id_partido,
+SELECT e.ano, e.cargo, m.uf, p.numero, v.id_partido,
        sum(coalesce(v.votos_legenda, 0))  AS votos_legenda,
        sum(coalesce(v.votos_nominais, 0)) AS votos_nominais
 FROM votos_partido_municipio v
-JOIN eleicao e   ON e.id_eleicao = v.id_eleicao
-JOIN cargo g     ON g.id_cargo = e.id_cargo
-JOIN municipio m ON m.id_municipio = v.id_municipio
-JOIN partido p   ON p.id_partido = v.id_partido
-WHERE v.turno = 1 AND e.tipo_eleicao = 'ORDINARIA' AND e.ano BETWEEN 2018 AND 2026
-  AND ((g.nome = 'Deputado federal' AND e.ano % 4 = 2) OR (g.nome = 'Vereador' AND e.ano % 4 = 0))
+JOIN eleicao_q5l e ON e.id_eleicao = v.id_eleicao
+JOIN municipio m   ON m.id_municipio = v.id_municipio
+JOIN partido p     ON p.id_partido = v.id_partido
+WHERE v.turno = 1
 GROUP BY ALL;
 
 -- UF × ano × cargo sem voto nominal: fora das contas
