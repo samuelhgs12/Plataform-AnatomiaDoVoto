@@ -495,14 +495,19 @@ export default async function Inicio() {
                       <figure className="grafico">
                         <figcaption><b><Trechos t={textoP6("idade")} /></b><span><Trechos t={textoP6("idade-sub")} /></span></figcaption>
                         <PontosVies
+                          cabeca={textoP6("idade-cabeca")?.map((t) => t.texto).join("") ?? ""}
                           formato={fmtScore} amplitude={{ de: ai.de, ate: ai.ate, texto: emPontos(ai.pontos) }}
-                          linhas={p.idade.map((x) => ({ chave: x.chave, rotulo: `${Math.round(x.de * 100)} a ${pct0(x.ate)}`, sub: x.quinto === 1 ? "as mais jovens" : x.quinto === p.idade.length ? "as mais velhas" : undefined, vies: x.vies, posicao: x.posicao }))}
+                          linhas={p.idade.map((x) => ({
+                            chave: x.chave, rotulo: `${pct0(x.de)} a ${pct0(x.ate)}`, vies: x.vies, posicao: x.posicao,
+                            sub: (x.quinto === 1 ? textoP6("idade-jovens") : x.quinto === p.idade.length ? textoP6("idade-velhas") : null)?.map((t) => t.texto).join(""),
+                          }))}
                           descricao={`Viés médio das cidades, deputado federal ${p.ano}, de −100 a +100, em cinco grupos pela parte de eleitores com 60 anos ou mais, do mais jovem ao mais velho: ${p.idade.map((x) => `${pct0(x.de)} a ${pct0(x.ate)}, ${fmtScore(x.vies)}`).join("; ")}. Do menor ao maior: ${emPontos(ai.pontos)}.`}
                         />
                       </figure>
                       <figure className="grafico">
                         <figcaption><b><Trechos t={textoP6("lugar")} /></b><span><Trechos t={textoP6("lugar-sub")} /></span></figcaption>
                         <PontosVies
+                          cabeca={textoP6("lugar-cabeca")?.map((t) => t.texto).join("") ?? ""}
                           formato={fmtScore} amplitude={{ de: al.de, ate: al.ate, texto: emPontos(al.pontos) }}
                           linhas={p.lugar.map((x) => ({ chave: x.chave, rotulo: NOME_UF[x.uf] ?? x.uf, vies: x.vies, posicao: x.posicao }))}
                           descricao={`Viés médio das cidades de cada estado, deputado federal ${p.ano}, de −100 a +100: ${p.lugar.map((x) => `${NOME_UF[x.uf] ?? x.uf}, ${fmtScore(x.vies)}`).join("; ")}. Do menor ao maior: ${emPontos(al.pontos)}.`}

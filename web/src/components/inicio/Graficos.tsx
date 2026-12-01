@@ -344,7 +344,9 @@ export function ReguaVies({ series, descricao, formato }: { series: { cargo: str
  * gráficos lado a lado ficam comparáveis porque as posições já vêm de `posicaoNaEscala`. Embaixo, um colchete do menor
  * ao maior ponto com a distância escrita. O rótulo de cada linha é texto; o valor vai ao lado do ponto.
  */
-export function PontosVies({ linhas, amplitude, formato, descricao }: {
+export function PontosVies({ cabeca, linhas, amplitude, formato, descricao }: {
+  /** o que os rótulos das linhas são (o título da coluna da esquerda) */
+  cabeca: string;
   linhas: { chave: string; rotulo: string; sub?: string; vies: number; posicao: number }[];
   amplitude: { de: number; ate: number; texto: string };
   formato: (v: number) => string; descricao: string;
@@ -352,7 +354,7 @@ export function PontosVies({ linhas, amplitude, formato, descricao }: {
   return (
     <div className="pontos-vies" role="img" aria-label={descricao}>
       <div className="pv-linha pv-cabeca" aria-hidden="true">
-        <span />
+        <span className="pv-cabeca-rotulo">{cabeca}</span>
         <div>{FAIXAS_VIES.map((f) => <span key={f.id}>{f.rotulo}<small>{f.de} a {f.ate}</small></span>)}</div>
       </div>
       {linhas.map((l, i) => (
