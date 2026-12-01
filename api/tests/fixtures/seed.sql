@@ -97,3 +97,25 @@ INSERT INTO vies_partido (id_vies, id_partido, ano_eleicao, legislatura, score, 
 INSERT INTO candidatura (id_candidatura, ano, ue, sequencial, id_eleicao, id_candidato, id_partido, id_municipio, uf, nome_urna, numero_urna, idade_eleicao, id_rotulo_final, disputou) VALUES
   (11, 2026, 'BR', 'S11', 10, NULL, 4, NULL, NULL, 'CANDIDATO PRESIDENTE', '22', 67, 5, true);
 INSERT INTO votos_candidatura_municipio (id_votos_candidatura, id_candidatura, id_municipio, turno, votos) VALUES (4, 11, 3, 1, 1000), (5, 11, 3, 2, 999);
+-- pergunta 3 (abstenção por porte): governador em 2018 e 2022, prefeito em 2024. Porte pelo eleitorado de 2022:
+-- Alvorada até 10 mil, Bela Vista 50 a 200 mil, Campo Alegre 200 mil ou mais. A linha de deputado federal de 2022 e a
+-- de 2º turno não entram (uma linha por município e ano)
+INSERT INTO eleicao (id_eleicao, cd_eleicao_tse, ano, id_cargo, tipo_eleicao, turno, data) VALUES
+  (30, '2022_3', 2022, 3, 'ORDINARIA', 1, '2022-10-02'), (31, '2024_11', 2024, 11, 'ORDINARIA', 1, '2024-10-06'),
+  (32, '2018_3', 2018, 3, 'ORDINARIA', 1, '2018-10-07');
+INSERT INTO participacao_eleitoral (id_participacao, id_eleicao, id_municipio, turno, eleitorado_apto, comparecimento, abstencoes, votos_brancos, votos_nulos, taxa_abstencao) VALUES
+  (301, 30, 1, 1, 8000, 6000, 2000, 0, 0, 0.25), (302, 30, 2, 1, 60000, 48000, 12000, 0, 0, 0.20),
+  (303, 30, 3, 1, 300000, 246000, 54000, 0, 0, 0.18), (304, 30, 3, 2, 300000, 150000, 150000, 0, 0, 0.50),
+  (305, 6, 1, 1, 8000, 80, 7920, 0, 0, 0.99),
+  (306, 31, 1, 1, 8100, 6885, 1215, 0, 0, 0.15), (307, 31, 2, 1, 61000, 47580, 13420, 0, 0, 0.22),
+  (308, 32, 1, 1, 7000, 4900, 2100, 0, 0, 0.30);
+INSERT INTO indicador_municipal (id_municipio, ano_referencia, indicador, valor, fonte) VALUES
+  (1, 2022, 'taxa_crescimento_geometrico_2010_2022', -1.5, 'IBGE');
+-- pergunta 5 na página inicial (q5_legenda): deputado federal em 2022 (eleição 6). Em MG, o PT tem mais legenda que
+-- nominais (sinalizado); no RJ, só voto de legenda e nenhum nominal: a UF sai da conta e vai para as exclusões
+INSERT INTO votos_partido_municipio (id_votos, id_eleicao, id_partido, id_municipio, turno, votos_nominais, votos_legenda) VALUES
+  (50, 6, 2, 1, 1, 800, 100), (51, 6, 3, 1, 1, 300, 400), (52, 6, 4, 3, 1, 0, 50);
+-- pergunta 6 (idade × viés): o eleitorado de Campo Alegre (RJ) em 2022, 100 de 400 com 60 anos ou mais; com Alvorada
+-- (MG, 310 de 610), são os dois municípios com viés de deputado federal em 2022
+INSERT INTO perfil_eleitorado (id_perfil, id_municipio, id_faixa, ano, genero, grau_instrucao, eleitores) VALUES
+  (8, 3, 15, 2022, 'FEMININO', 'ENSINO MÉDIO COMPLETO', 100), (9, 3, 8, 2022, 'MASCULINO', 'SUPERIOR COMPLETO', 300);

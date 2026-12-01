@@ -156,6 +156,12 @@
 .secao--larga .abas-opcoes, .secao--larga .vt-manchete, .secao--larga .vt-pe, .secao--larga .vt-grafico { grid-column: 1; grid-row: auto; }
 .secao--larga .ini-resposta { max-width: 40ch; }
 .secao--larga .vt-grafico { margin: 8px 0 32px; }
+/* gráfico largo e, embaixo, o pé (a frase e o link) numa coluna e um cartão na outra */
+.secao--larga.secao--par { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.secao--par .vt-manchete, .secao--par .vt-grafico { grid-column: 1 / -1; }
+.secao--par .vt-pe { grid-column: 1; }
+.secao--par .vt-extra { grid-column: 2; }
+.secao--par .caso { margin-top: 0; max-width: none; }
 
 .secao--palco {
   margin-top: var(--sec-espaco); padding: clamp(40px, 5vw, 80px); border-radius: var(--raio); color: var(--sobre-noite);
@@ -392,21 +398,9 @@
 .bp-p i { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--muted); }
 
 /* ---------- P7: régua do viés ---------- */
-.regua-vies { display: grid; gap: 18px; }
-.rv-cabeca, .rv-linha { display: grid; grid-template-columns: 4.5em 1fr; gap: 12px; align-items: center; }
-.rv-cabeca > div { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-size: 13.5px; font-weight: 600; }
-.rv-cabeca small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
-.rv-grupo { display: grid; gap: 6px; }
-.rv-cargo { margin: 0 0 2px; font-weight: 600; }
-.rv-ano { font-size: 14px; color: var(--muted); }
-.rv-trilho { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); height: 34px; border-radius: 6px; overflow: visible; }
 .rv-faixa:nth-child(odd) { background: var(--panel); } .rv-faixa:nth-child(even) { background: var(--panel2); }
 .rv-faixa:first-child { border-radius: 6px 0 0 6px; } .rv-faixa:nth-child(5) { border-radius: 0 6px 6px 0; }
 .rv-zero { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--muted); }
-.rv-trilho { container-type: inline-size; }
-.rv-ponto { position: absolute; top: 50%; left: 0; display: flex; align-items: center; transform: translate(calc(var(--x) * 100cqw - 7px), -50%); }
-.rv-ponto::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 3px var(--bg); }
-.rv-ponto b { margin-left: 10px; font-size: 14px; }
 
 /* ---------- fecho ---------- */
 .fecho { display: grid; justify-items: center; text-align: center; gap: 14px; padding: var(--sec-espaco) 16px calc(var(--sec-espaco) * 0.7); }
@@ -508,8 +502,6 @@
   .js [data-revelar]:not([data-in]) .cadeira { opacity: 0; }
   .js .bp-linha i { transition: transform 900ms var(--ease-expo); transition-delay: calc(var(--i) * 90ms + 150ms); }
   .js [data-revelar]:not([data-in]) .bp-linha i { transform: scaleX(0); }
-  .js .rv-ponto { transition: transform 1100ms var(--ease-expo), opacity 300ms ease; transition-delay: calc(var(--i) * 120ms + 200ms); }
-  .js [data-revelar]:not([data-in]) .rv-ponto { transform: translate(calc(50cqw - 7px), -50%); opacity: 0; }
   .js .desenha.tracejado, .js .lt-pat-topo-sem .lt-traco { transition: opacity 800ms ease 900ms; }
   .js [data-revelar]:not([data-in]) :is(.desenha.tracejado, .lt-pat-topo-sem .lt-traco) { stroke-dashoffset: 0; opacity: 0; }
 
@@ -614,23 +606,80 @@
 /* a matriz do recorte: rótulos inteiros, em duas linhas se precisar */
 .rr-linha > span[role="rowheader"] { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
 
-/* ---------- P3: haltere dos estados ---------- */
-.haltere { margin-top: 36px; }
-.haltere-chaves { display: flex; gap: 20px; font-size: 13.5px; color: var(--muted); margin: 0 0 12px; }
-.haltere-chaves span { display: inline-flex; align-items: center; gap: 7px; }
-.haltere-chaves span::before { content: ""; width: 11px; height: 11px; border-radius: 50%; }
-.haltere-chaves .h-antes::before { box-shadow: inset 0 0 0 2px var(--muted); }
-.haltere-chaves .h-depois::before { background: var(--fg); }
-.haltere ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.haltere li { display: grid; grid-template-columns: 2.4em 1fr; align-items: center; gap: 10px; font-size: 14px; }
-.haltere-trilho { position: relative; height: 22px; container-type: inline-size; }
-.haltere-trilho::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
-.haltere-barra { position: absolute; top: calc(50% - 1.5px); height: 3px; left: calc(var(--a) * 1%); width: calc((var(--d) - var(--a)) * 1%); background: var(--fg); border-radius: 2px; transform-origin: 0 50%; }
-.haltere-antes, .haltere-depois { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; }
-.haltere-antes { left: calc(var(--a) * 1%); background: var(--bg); box-shadow: inset 0 0 0 2px var(--muted); }
-.haltere-depois { left: calc(var(--d) * 1%); background: var(--fg); }
-.haltere-depois small { position: absolute; left: 18px; top: 50%; translate: 0 -50%; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--fg); }
-.haltere-escala { display: flex; justify-content: space-between; margin: 6px 0 0 calc(2.4em + 10px); font-size: 12.5px; color: var(--muted); }
+/* ---------- P3: a abstenção por porte da cidade (linhas) e o cartão do descompasso ---------- */
+.linhas-porte {
+  display: block; width: 100%; height: auto; overflow: visible; --lp-pequena: var(--corrige); --lp-grande: var(--fg); --lp-meio: var(--ardosia);
+  /* o laranja da marca como texto não chega a 4,5:1 sobre o fundo claro: o rótulo usa o mesmo laranja com 30% da cor do texto */
+  --lp-pequena-texto: color-mix(in srgb, var(--corrige) 70%, var(--fg));
+}
+.lp-marca line { stroke: var(--line); stroke-width: 1; }
+.lp-marca:first-child line { stroke-width: 1.5; }
+.lp-marca text, .lp-ano text { fill: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.lp-ano text:first-child { fill: var(--fg); font-size: 15px; font-weight: 600; }
+.lp-ano .lp-tipo { font-size: 13px; }
+.lp-traco { fill: none; stroke: var(--lp-meio); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.lp-serie.destaque .lp-traco { stroke-width: 3; }
+.lp-p1 .lp-traco { stroke: var(--lp-pequena); }
+.lp-p4 .lp-traco { stroke: var(--lp-grande); }
+.lp-ponto circle { fill: var(--bg); stroke-width: 2.5; }
+.lp-p1 .lp-ponto circle { stroke: var(--lp-pequena); }
+.lp-p4 .lp-ponto circle { stroke: var(--lp-grande); }
+/* o número com um contorno da cor do fundo, para continuar legível quando passa sobre uma linha do meio */
+.lp-ponto text { fill: var(--fg); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.lp-guia { stroke: var(--muted); stroke-width: 1; }
+.lp-rotulo { font-size: 15px; fill: var(--muted); }
+.lp-rotulo .lp-nome { fill: var(--fg); }
+.lp-serie.destaque .lp-nome { font-weight: 700; }
+.lp-rotulo .lp-n { font-size: 13.5px; }
+.lp-rotulo .lp-valor { fill: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lp-serie.destaque .lp-valor { font-weight: 700; }
+.lp-p1 .lp-rotulo :is(.lp-nome, .lp-valor) { fill: var(--lp-pequena-texto); }
+
+.vt-extra { grid-column: 1; min-width: 0; }
+.caso { max-width: 760px; margin-top: 40px; padding: 26px 28px; border-radius: var(--raio); background: var(--panel); display: grid; gap: 10px; }
+.caso h3 { margin: 0 0 4px; font-size: 20px; line-height: 1.4; font-weight: 600; text-wrap: pretty; }
+.caso h3 strong {
+  font-weight: 800;
+  background: linear-gradient(color-mix(in srgb, var(--amarelo-400) 48%, transparent), color-mix(in srgb, var(--amarelo-400) 48%, transparent)) no-repeat 0 88% / 100% 0.42em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.caso p { margin: 0; font-size: 16px; line-height: 1.55; max-width: 62ch; }
+.caso .caso-ressalva { margin-top: 6px; font-size: 14px; color: var(--muted); }
+.barras-exemplo { display: grid; gap: 12px; margin: 4px 0 6px; }
+.be-linha p { margin: 0 0 5px; font-size: 15px; }
+.be-linha p b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.be-barra { display: block; height: 22px; width: calc(var(--p) * 100%); border-radius: 3px; background: var(--tinta); transform-origin: 0 50%; }
+.be-adultos .be-barra { background: var(--ardosia); }
+
+/* ---------- P5: quem vota só no partido ---------- */
+/* a segunda faixa da seção (barras à esquerda, cartão à direita) ocupa a largura toda, com o mesmo vão entre colunas */
+.secao .vt-extra:has(> .faixa) { grid-column: 1 / -1; }
+.faixa { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(32px, 5vw, 88px); align-items: start; margin-top: clamp(40px, 4vw, 64px); }
+.faixa .caso { margin-top: 0; max-width: none; }
+.faixa .caso .linha-tempo { max-width: 360px; }
+.faixa h3 { margin: 0 0 14px; font-size: 19px; line-height: 1.4; font-weight: 600; text-wrap: pretty; }
+.faixa .abas-opcoes { margin-bottom: 16px; }
+.grafico--compacto .linha-tempo { max-width: 620px; }
+.lt-leg-destaque .lt-traco, .lt-leg-destaque .lt-ponto :is(circle, rect) { stroke: var(--corrige); }
+.lt-leg-destaque .lt-ponto:hover :is(circle, rect) { fill: var(--corrige); }
+
+.bl-chaves { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; font-size: 13.5px; color: var(--muted); }
+.bl-chaves span { display: inline-flex; align-items: center; gap: 7px; }
+.bl-chaves .bl-chave-media::before { content: ""; width: 0; height: 14px; border-left: 2px dashed var(--fg); }
+.barras-legenda ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.barras-legenda li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) 13.5em; align-items: center; gap: 14px; font-size: 15.5px; }
+.bl-sigla { font-weight: 700; white-space: nowrap; }
+.bl-sigla sup { margin-left: 1px; font-weight: 700; }
+.bl-trilho { position: relative; height: 22px; }
+.bl-trilho i { display: block; height: 100%; width: calc(var(--p) * 100%); min-width: 2px; background: var(--tinta); border-radius: 3px; transform-origin: 0 50%; }
+/* a média: um trecho tracejado em cada linha, que passa pelo vão entre elas e forma uma linha só */
+.bl-trilho::after { content: ""; position: absolute; top: -7px; bottom: -7px; left: calc(var(--m) * 100%); border-left: 1.5px dashed var(--fg); }
+.barras-legenda.sem-media .bl-trilho::after { content: none; }
+.bl-valor { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bl-valor b { font-size: 16.5px; }
+.bl-valor small { font-size: 13px; color: var(--muted); }
+.bl-nota, .vt-nota { margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); max-width: 64ch; }
+.vt-nota { margin: 0; }
 
 /* ---------- P8: colunas por quarto de dinheiro público ---------- */
 .colunas-taxa ol { height: 280px; }
@@ -653,15 +702,16 @@
 .te-nota { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--noite-muted); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .js .haltere-barra { transition: transform 900ms var(--ease-expo); transition-delay: calc(var(--i) * 80ms + 300ms); }
-  .js [data-revelar]:not([data-in]) .haltere-barra { transform: scaleX(0); }
-  .js .haltere-depois { transition: opacity 400ms ease; transition-delay: calc(var(--i) * 80ms + 300ms); }
-  .js [data-revelar]:not([data-in]) .haltere-depois { opacity: 0; }
+  .js .lp-ponto.surge { transition: opacity 400ms var(--ease-out); transition-delay: calc(900ms + var(--i) * 90ms); }
+  .js .lp-rotulo.surge { transition: opacity 400ms var(--ease-out) 1500ms; }
+  .js [data-revelar]:not([data-in]) :is(.lp-ponto, .lp-rotulo).surge { opacity: 0; }
+  .js .bl-trilho i { transition: transform 900ms var(--ease-expo); transition-delay: calc(var(--i) * 45ms + 250ms); }
+  .js [data-revelar]:not([data-in]) .bl-trilho i { transform: scaleX(0); }
+  .js .be-barra { transition: transform 900ms var(--ease-expo); transition-delay: calc(var(--i) * 120ms + 250ms); }
+  .js [data-revelar]:not([data-in]) .be-barra { transform: scaleX(0); }
   .js .te-trilho i { transition: transform 900ms var(--ease-expo); transition-delay: calc(var(--i) * 90ms + 150ms); }
   .js [data-revelar]:not([data-in]) .te-trilho i { transform: scaleX(0); }
 }
-.haltere-trilho { margin-right: 4.2em; }
-.haltere-escala { margin-right: 4.2em; }
 .quadrados { grid-template-columns: repeat(auto-fit, minmax(110px, 200px)); }
 
 /* ---------- P1: dois painéis (por vaga | por eleitor) ---------- */
@@ -692,4 +742,81 @@
   .js [data-revelar]:not([data-in]) .dp-faixa { transform: scaleX(0); opacity: 0; }
   .js .dp-marca, .js .dp-barra b, .js .dp-ponto b { transition: opacity 400ms ease; transition-delay: calc(var(--i) * 80ms + 650ms); }
   .js [data-revelar]:not([data-in]) :is(.dp-marca, .dp-barra b, .dp-ponto b) { opacity: 0; }
+}
+
+/* ---------- P6: a idade ou o lugar ---------- */
+/* a segunda faixa numa coluna só: título, pílulas de ano e os dois gráficos lado a lado, na mesma largura */
+.faixa--inteira { grid-template-columns: minmax(0, 1fr); }
+.idade-lugar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: clamp(32px, 5vw, 88px); align-items: start; }
+.idade-lugar figure { margin: 0; }
+.idade-lugar figcaption { display: grid; gap: 2px; margin: 0 0 16px; }
+.idade-lugar figcaption b { font-size: 17px; font-weight: 650; }
+.idade-lugar figcaption span { font-size: 14.5px; line-height: 1.4; color: var(--muted); }
+/* o mesmo desenho da régua da seção 7 (faixas de fundo, linha do zero, ponto cheio); a coluna do rótulo tem a mesma
+   largura nos dois gráficos, então a escala de −100 a +100 tem o mesmo tamanho dos dois lados */
+.pontos-vies { display: grid; gap: 6px; }
+.pv-linha { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 12px; align-items: center; }
+.pv-cabeca { margin-bottom: 4px; align-items: end; }
+.pv-cabeca-rotulo { font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+.pontos-vies > .pv-linha:not(.pv-cabeca, .pv-pe) { min-height: 38px; }
+.pv-cabeca > div { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+.pv-cabeca small { display: block; font-weight: 400; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pv-rotulo { font-size: 15px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.pv-rotulo small { display: block; font-size: 12.5px; color: var(--muted); }
+.pv-trilho { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); height: 30px; container-type: inline-size; }
+.pv-ponto { position: absolute; top: 50%; left: 0; display: flex; align-items: center; transform: translate(calc(var(--x) * 100cqw - 6px), -50%); }
+.pv-ponto::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 3px var(--bg); }
+.pv-ponto b { margin-left: 8px; font-size: 14px; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px var(--panel), 0 0 3px var(--panel), 0 0 2px var(--panel); }  /* o halo some com a linha do zero atrás do número */
+/* o colchete do menor ao maior ponto, com a distância escrita embaixo */
+.pv-escala { position: relative; height: 36px; }
+.pv-colchete {
+  position: absolute; top: 0; left: calc(var(--de) * 100%); width: calc((var(--ate) - var(--de)) * 100%); min-width: 4px; height: 9px;
+  box-sizing: border-box; border: 2px solid var(--corrige); border-top: 0;
+}
+.pv-colchete b {
+  position: absolute; top: 13px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--corrige) 70%, var(--fg));
+}
+.il-comparacao { margin: 28px 0 0; max-width: 62ch; font-size: 19px; line-height: 1.5; text-wrap: pretty; }
+.il-comparacao strong {
+  font-weight: 700;
+  background: linear-gradient(color-mix(in srgb, var(--amarelo-400) 48%, transparent), color-mix(in srgb, var(--amarelo-400) 48%, transparent)) no-repeat 0 88% / 100% 0.42em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.il-ressalva { margin: 12px 0 0; max-width: 72ch; font-size: 14px; line-height: 1.5; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .js .pv-ponto { transition: transform 1100ms var(--ease-expo), opacity 300ms ease; transition-delay: calc(var(--i) * 100ms + 200ms); }
+  .js [data-revelar]:not([data-in]) .pv-ponto { transform: translate(calc(50cqw - 6px), -50%); opacity: 0; }
+}
+
+/* ---------- P7: as faixas de deputado federal e os cargos ---------- */
+/* o número dentro de cada trecho: claro sobre as cores escuras, escuro sobre as claras (contraste ≥ 4,5 nos dois temas) */
+.barras-faixas { --bf-claro: #fff; --bf-escuro: var(--marinho-900); }
+.barras-faixas .v-e { --bf-cor: var(--vi-e); --bf-txt: var(--bf-claro); }
+.barras-faixas .v-ce { --bf-cor: var(--vi-ce); --bf-txt: var(--bf-escuro); }
+.barras-faixas .v-c { --bf-cor: var(--vi-c); --bf-txt: var(--bf-claro); }
+.barras-faixas .v-cd { --bf-cor: var(--vi-cd); --bf-txt: var(--bf-escuro); }
+.barras-faixas .v-d { --bf-cor: var(--vi-d); --bf-txt: var(--bf-claro); }
+:root[data-theme="dark"] .barras-faixas :is(.v-e, .v-d) { --bf-txt: var(--bf-escuro); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .barras-faixas :is(.v-e, .v-d) { --bf-txt: var(--bf-escuro); } }
+.barras-faixas svg { display: block; width: 100%; height: auto; overflow: visible; }
+.bf-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 0 0 16px; padding: 0 0 0 calc(58 / 700 * 100%); font-size: 13.5px; }
+.bf-legenda li { display: inline-flex; align-items: center; gap: 7px; }
+.bf-cor { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--bf-cor); }
+.bf-trecho rect { fill: var(--bf-cor); }
+.bf-trecho text { fill: var(--bf-txt); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bf-ligacoes path { fill: var(--bf-cor); opacity: 0.2; }
+.bf-trecho text.estreito { font-size: 12.5px; letter-spacing: -0.02em; }
+.bf-rotulo-ano { fill: var(--fg); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bf-nota { margin-top: 12px; font-size: 14px; color: var(--muted); }
+/* a segunda faixa: o gráfico dos cargos e, ao lado, a frase do ano e a ressalva */
+.cargos-ano { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(32px, 5vw, 88px); align-items: center; }
+.cargos-ano figure { margin: 0; }
+.cargos-ano figcaption { margin: 0 0 16px; font-size: 14.5px; color: var(--muted); }
+.cargos-texto .il-comparacao { margin-top: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .js .bf-barra { transition: clip-path 1000ms var(--ease-expo); transition-delay: calc(var(--i) * 140ms + 150ms); clip-path: inset(-2px -2px -2px -2px); }
+  .js [data-revelar]:not([data-in]) .bf-barra { clip-path: inset(-2px 100% -2px -2px); }
+  .js .bf-ligacoes { transition: opacity 600ms ease 700ms; }
+  .js [data-revelar]:not([data-in]) .bf-ligacoes { opacity: 0; }
 }

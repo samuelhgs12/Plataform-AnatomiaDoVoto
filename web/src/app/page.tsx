@@ -6,8 +6,8 @@ import { BotaoBusca } from "@/components/inicio/BotaoBusca";
 import { IndiceTeclas } from "@/components/inicio/IndiceTeclas";
 import { Abas } from "@/components/inicio/Abas";
 import {
-  BarrasPares, ColunasTaxa, type ColunaEscada, CurvaCarreira, DoisPaineis, Escada, GradeTipos, LegendaFormas, LinhaTempo,
-  ReguaVies, TendenciaEstreantes,
+  BarrasPares, ColunasTaxa, type ColunaEscada, CurvaCarreira, DoisPaineis, Escada, GradeTipos, BarrasExemplo, BarrasProporcao, LinhasPorte, LegendaFormas, LinhaTempo,
+  BarrasFaixas, PontosVies, TendenciaEstreantes,
 } from "@/components/inicio/Graficos";
 import { lerAnalise } from "@/lib/api";
 import { comoObjetos, lerEstatico } from "@/lib/data";
@@ -17,19 +17,19 @@ import { CAIXA_UF } from "@/lib/brasil-municipios";
 import { NOME_UF } from "@/lib/financiamento";
 import { hrefMapaDinheiro } from "@/lib/dinheiro";
 import { ESCOPO, ANOS_ELEICAO, METODOLOGIA, type IdMetodologia } from "@/lib/metodologia";
-import { ANOS_LEGISLATIVO, semResultado, UFS_PROJETO, type LinhaCadeira, type LinhaSemResultado } from "@/lib/legislativo";
-import type { LinhaLegenda } from "@/lib/legenda";
+import { ANOS_LEGISLATIVO, FAIXAS_VIES, semResultado, UFS_PROJETO, type LinhaCadeira, type LinhaSemResultado } from "@/lib/legislativo";
 import type { LinhaEleitosInstrucao, LinhaPopulacaoInstrucao } from "@/lib/instrucao";
-import type { LinhaEleitorado, LinhaVies } from "@/lib/vies";
-import { brl, brlCentavos, inteiro, pct, reais } from "@/lib/format";
+import { brl, brlCentavos, compacto, inteiro, pct, reais } from "@/lib/format";
 import type { LinhaResumo } from "@/lib/territorio";
 import {
-  curvaCarreira, deCada100, degrauDe, escadaPatrimonio, faltando, fmtScore, idadeDoEleitorado, instrucaoComparada, legendaPorAno,
+  cartaoEleitores, contrastePorte, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, serieLegendaP5, CARGO_P5, curvaCarreira, deCada100, eixoAbstencao, paresCrescimento, quaseIgual, seriesPorPorte, degrauDe, escadaPatrimonio, faltando, fmtScore, instrucaoComparada,
+  faixasDoCargo, trocaDeFaixas, listaFaixas, cargosNoAno, anosCargosP7, CARGO_FAIXAS_P7, FAIXA_COM_ARTIGO, type LinhaPartidoQ7,
+  serieEleitoradoP6, idadeOuLugar, anosIdadeOuLugar, leituraIdadeLugar, emPontos, movimentoVies, type LinhaEleitoradoQ6, type LinhaQuintoQ6, type LinhaEstadoQ6,
   maiorForaDoTopo, ORDEM_SECOES, pontoEm, preencher, propagandaDe100, propagandaEmOrdem, PROPAGANDA_NA_FRASE, quintosDoAno, contrastePortes, custoPorEstado, custoPorPorte,
-  estreantesPorAno, resumoAbstencao, sempreCaindo, serieAbstencaoSeis, sucessoPorFaixa, TECLAS, ultimoAnoCompleto, viesProporcionais,
+  estreantesPorAno, resumoAbstencao, sempreCaindo, serieAbstencaoSeis, sucessoPorFaixa, TECLAS, ultimoAnoCompleto,
   vitoriasPorPosicao,
   type CustoPorte, type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaPermanencia, type LinhaPosicao,
-  type LinhaPropaganda, type LinhaSucessoQ8, type Trecho,
+  type LinhaEleitoresAdultos, type LinhaExclusaoLeg, type LinhaPartidoLeg, type LinhaSerieLeg, type LinhaExemploEleitores, type LinhaPorte, type LinhaPropaganda, type LinhaSucessoQ8, type Trecho,
 } from "@/lib/inicio";
 import "./inicio.css";
 
@@ -42,7 +42,7 @@ const ROTULO_SECAO: Record<IdSecao, string> = {
 const TECLA: Record<IdSecao, string> = { ...Object.fromEntries(TECLAS.map((t) => [t.id, t.tecla])) as Record<Exclude<IdSecao, "plenario">, string>, plenario: "L" };
 /** A metodologia de cada seção: de lá vêm a manchete, a frase de contexto e o "Como calculamos" da /sobre. */
 const METODO: Record<IdSecao, IdMetodologia> = {
-  p1: "p1", p2: "p2", p3: "mapa", p4: "p4", p5: "p5", p6: "p6", p7: "p7", p8: "p8", p9: "p9", p10: "p10", plenario: "legislativo",
+  p1: "p1", p2: "p2", p3: "p3", p4: "p4", p5: "p5", p6: "p6", p7: "p7", p8: "p8", p9: "p9", p10: "p10", plenario: "legislativo",
 };
 
 const css = (o: Record<string, string | number>) => o as CSSProperties;
@@ -56,6 +56,11 @@ const nomes = (ufs: string[]) => lista(ufs.map((u) => NOME_UF[u] ?? u));
 const manchete = (id: IdSecao, chave: string, valores: Record<string, string | number | null | undefined>) =>
   preencher(METODOLOGIA[METODO[id]].manchete?.[chave] ?? "", valores);
 
+/** Um texto preenchido de metodologia.ts, com o **destaque** em negrito. */
+function Trechos({ t }: { t: Trecho[] | null }) {
+  return <>{t?.map((x, i) => (x.destaque ? <strong key={i}>{x.texto}</strong> : <span key={i}>{x.texto}</span>))}</>;
+}
+
 /** Um recorte de uma seção: a manchete, o gráfico e o link para a análise no mesmo recorte. */
 interface Recorte {
   rotulo: string;
@@ -64,6 +69,12 @@ interface Recorte {
   acao: { rotulo: string; href: string };
   /** só quando a seção ficaria enganosa sem a ressalva (um estado sem dado no ano, por exemplo) */
   ressalva?: string;
+  /** um bloco depois do link, que não é o gráfico (o cartão de caso curioso da P3, a segunda faixa da P5) */
+  extra?: ReactNode;
+  /** a frase de contexto preenchida com números (no lugar do texto fixo de metodologia.ts) */
+  contexto?: ReactNode;
+  /** uma nota curta sob o contexto (ex.: um estado fora da conta) */
+  nota?: ReactNode;
 }
 
 /**
@@ -87,7 +98,8 @@ function Secao({ id, titulo, fonte, variante = "secao--esq", recortes, controle,
       </p>
       <div className="vt-grafico" data-revelar="">{r.grafico}</div>
       <div className="vt-pe" data-revelar="">
-        {contexto && <p className="vt-contexto">{contexto}</p>}
+        {(r.contexto ?? contexto) && <p className="vt-contexto">{r.contexto ?? contexto}</p>}
+        {r.nota && <p className="vt-nota">{r.nota}</p>}
         {r.ressalva && (
           <details className="vt-calculo">
             <summary>Como calculamos</summary>
@@ -96,6 +108,7 @@ function Secao({ id, titulo, fonte, variante = "secao--esq", recortes, controle,
         )}
         <Link className="secao-acao" href={r.acao.href}>{r.acao.rotulo}<Icone nome="seta" /></Link>
       </div>
+      {r.extra && <div className="vt-extra" data-revelar="">{r.extra}</div>}
     </>
   );
   return (
@@ -120,19 +133,20 @@ function Secao({ id, titulo, fonte, variante = "secao--esq", recortes, controle,
 }
 
 export default async function Inicio() {
-  const [dados, q1, q2, q8, q9, q5, leg, q10, q4, eleitorado, vies, mun] = await Promise.all([
+  const [dados, q1, q2, q8, q9, q5, leg, q10, q4, q6, q7, mun, q3] = await Promise.all([
     lerEstatico("mapa"),
     lerAnalise("q1", ["custo"]),
     lerAnalise("q2", ["pat_decis", "pat_posicoes"]),
     lerAnalise("q8", ["sucesso"]),
     lerAnalise("q9", ["geral"]),
-    lerAnalise("q5", ["legenda"]),
+    lerAnalise("q5_legenda", ["serie", "partidos", "exclusoes"]),
     lerAnalise("legislativo", ["cadeiras", "sem_resultado"]),
     lerAnalise("q10", ["permanencia"]),
     lerAnalise("q4", ["eleitos", "populacao"]),
-    lerAnalise("vies", ["eleitorado"]),   // uma tabela por pedido: cada resposta fica abaixo de 2 MB (cache do Next)
-    lerAnalise("vies", ["vies"]),
+    lerAnalise("q6_idade_vies", ["eleitorado", "quintos", "estados"]),
+    lerAnalise("q7_vies", ["partidos"]),
     lerAnalise("municipios", ["resumo"]),   // P1: o custo de prefeito e vereador por porte da cidade
+    lerAnalise("q3_abstencao_porte", ["porte", "eleitores", "exemplo"]),
   ]);
 
   // ---------- abertura e P3: abstenção (mapa.json) ----------
@@ -141,6 +155,59 @@ export default async function Inicio() {
   const serieAbst = serieAbstencaoSeis(participacao);
   const abst = resumoAbstencao(serieAbst);
   const relevo = abst ? quintosDoAno(participacao, municipios, abst.ultimo.ano) : [];
+
+  // ---------- P3: a abstenção pelo porte da cidade, 2018 a 2026, sem controle, e o cartão do descompasso ----------
+  const seriesP3 = seriesPorPorte(comoObjetos<LinhaPorte>(q3?.porte));
+  const contrasteP3 = contrastePorte(seriesP3);
+  const eixoP3 = eixoAbstencao(seriesP3.flatMap((s) => s.pontos.map((p) => p.valor)));
+  const anosP3 = seriesP3.flatMap((s) => s.pontos.map((p) => p.ano));
+  const ultimoP3 = anosP3.length ? Math.max(...anosP3) : null;
+  const cartaoP3 = cartaoEleitores(comoObjetos<LinhaEleitoresAdultos>(q3?.eleitores), comoObjetos<LinhaExemploEleitores>(q3?.exemplo)[0]);
+  const textoCartao = (chave: string, valores: Record<string, string | number | null | undefined>) =>
+    preencher(METODOLOGIA.p3.cartao?.[chave] ?? "", valores);
+  const recP3: Recorte | null = contrasteP3 && eixoP3 ? {
+    rotulo: "Porte",
+    manchete: manchete("p3", contrasteP3.repete ? "padrao" : "sem-padrao", {
+      pm: deCada100(contrasteP3.pequena.municipal.valor), pg: deCada100(contrasteP3.pequena.geral.valor),
+      gm: deCada100(contrasteP3.grande.municipal.valor), gg: deCada100(contrasteP3.grande.geral.valor),
+      anoM: contrasteP3.pequena.municipal.ano, anoG: contrasteP3.pequena.geral.ano, desde: contrasteP3.desde,
+    }),
+    grafico: (
+      <figure className="grafico">
+        <LinhasPorte
+            series={seriesP3} eixo={eixoP3} formato={pct1}
+            descricao={`Abstenção no 1º turno por porte da cidade (eleitores aptos em 2022), média simples das cidades de cada porte, nos seis estados. ${seriesP3.map((s) => `${s.rotulo}, ${s.municipios} cidades: ${s.pontos.map((p) => `${p.ano} (${p.municipal ? "municipal" : "geral"}) ${pct1(p.valor)}`).join(", ")}`).join(". ")}.`}
+        />
+      </figure>
+    ),
+    extra: cartaoP3 && (
+          <aside className="caso" aria-labelledby="h-caso-p3">
+            <h3 id="h-caso-p3"><Trechos t={textoCartao("titulo", { n: cartaoP3.deCada100, ano: cartaoP3.ano })} /></h3>
+            {cartaoP3.gerais.length > 0 && (
+              <p>
+                <Trechos t={textoCartao("crescimento", { pares: paresCrescimento(cartaoP3.gerais) })} />
+                {cartaoP3.municipal && <>{" "}<Trechos t={textoCartao(quaseIgual(cartaoP3.municipal.perderam, cartaoP3.municipal.cresceram) ? "municipal-some" : "municipal-cai", {
+                  ano: cartaoP3.municipal.ano, perderam: deCada100(cartaoP3.municipal.perderam), cresceram: deCada100(cartaoP3.municipal.cresceram),
+                })} /></>}
+              </p>
+            )}
+            {cartaoP3.exemplo && (
+              <>
+                <p><Trechos t={textoCartao("exemplo", { ...cartaoP3.exemplo, vezes: cartaoP3.exemplo.razao.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) })} /></p>
+                <BarrasExemplo
+                  itens={[
+                    { chave: "eleitores", valor: cartaoP3.exemplo.aptos, texto: <><b>{inteiro(cartaoP3.exemplo.aptos)}</b> eleitores em {cartaoP3.exemplo.ano}</> },
+                    { chave: "adultos", valor: cartaoP3.exemplo.adultos, texto: <><b>{inteiro(cartaoP3.exemplo.adultos)}</b> adultos (18 anos ou mais) no Censo 2022</> },
+                  ]}
+                  descricao={`${cartaoP3.exemplo.nome} (${cartaoP3.exemplo.uf}): ${inteiro(cartaoP3.exemplo.aptos)} eleitores em ${cartaoP3.exemplo.ano} e ${inteiro(cartaoP3.exemplo.adultos)} adultos no Censo 2022.`}
+                />
+              </>
+            )}
+            <p className="caso-ressalva">{METODOLOGIA.p3.cartao?.ressalva}</p>
+          </aside>
+    ),
+    acao: { rotulo: "Ver cada município no mapa", href: ultimoP3 ? `/mapa?ano=${ultimoP3}` : "/mapa" },
+  } : null;
 
   // ---------- P1: custo da cadeira (um controle: o cargo; cada um no último ano com os seis estados) ----------
   const custo = comoObjetos<LinhaCusto>(q1?.custo);
@@ -289,10 +356,81 @@ export default async function Inicio() {
     };
   });
 
-  // ---------- P5: legenda ----------
-  const legenda = legendaPorAno(comoObjetos<LinhaLegenda>(q5?.legenda));
-  const legGeral = legenda.filter((l) => !l.municipal), legMun = legenda.filter((l) => l.municipal);
-  const leg0 = legGeral[0], legN = legGeral[legGeral.length - 1];
+  // ---------- P5: quem vota só no partido (q5_legenda): deputado federal em tudo; a linha do tempo junta o vereador ----------
+  const serieP5 = serieLegendaP5(comoObjetos<LinhaSerieLeg>(q5?.serie));
+  const partidosP5 = comoObjetos<LinhaPartidoLeg>(q5?.partidos);
+  const anosP5 = [...new Set(partidosP5.filter((l) => l.cargo === CARGO_P5).map((l) => l.ano))].sort((a, b) => a - b);
+  const ultimoP5 = anosP5.at(-1);
+  const barrasP5 = anosP5.flatMap((ano) => { const b = fatiasLegenda(partidosP5, ano, 5); return b ? [{ ano, ...b }] : []; });
+  const escalaP5 = maiorFatia(barrasP5);
+  const destaqueP5 = destaqueLegenda(partidosP5);
+  const exclusoesP5 = exclusoesPorAno(comoObjetos<LinhaExclusaoLeg>(q5?.exclusoes), NOME_UF);
+  const dep0 = serieP5.deputados[0], depN = serieP5.deputados.at(-1);
+  const textoP5 = (chave: string, valores: Record<string, string | number | null | undefined> = {}) => preencher(METODOLOGIA.p5.cartao?.[chave] ?? "", valores);
+  const recP5: Recorte | null = dep0 && depN && ultimoP5 !== undefined ? {
+    rotulo: "Legenda",
+    manchete: manchete("p5", "padrao", { depois: deCada100(depN.valor), ano: depN.ano, antes: deCada100(dep0.valor), anoAntes: dep0.ano }),
+    nota: exclusoesP5.length > 0 ? <>{exclusoesP5.map((e) => <Trechos key={e.ano} t={textoP5("exclusao", { lista: e.lista, ano: e.ano })} />)}</> : undefined,
+    grafico: (
+      <figure className="grafico grafico--compacto">
+        <LinhaTempo
+          rotulosFim todosValores largura={640} altura={250} formato={pct1} piso={0}
+          teto={Math.ceil(Math.max(...[...serieP5.deputados, ...serieP5.vereadores].map((p) => p.valor)) * 1.35 * 100) / 100}
+          series={[
+            { chave: "leg-dep", rotulo: "Dep. federal", pontos: serieP5.deputados, rotuloAbaixo: true },
+            { chave: "leg-ver", rotulo: "Vereador", pontos: serieP5.vereadores },
+          ].filter((s) => s.pontos.length > 0)}
+          descricao={`Parte dos votos dada só à legenda, nos seis estados: deputado federal ${serieP5.deputados.map((p) => `${p.ano}, ${pct1(p.valor)}`).join("; ")}; vereador ${serieP5.vereadores.map((p) => `${p.ano}, ${pct1(p.valor)}`).join("; ")}.`}
+        />
+        <figcaption><LegendaFormas /></figcaption>
+      </figure>
+    ),
+    extra: (
+      <div className="faixa">
+        <section aria-labelledby="h-barras-p5">
+          <h3 id="h-barras-p5"><Trechos t={textoP5("barras")} /></h3>
+          {barrasP5.length > 0 && (
+            <Abas
+              nome="anos-p5" legenda="Eleição" inicial={barrasP5.length - 1}
+              itens={barrasP5.map((b) => {
+                const sinalizados = listaSinalizados(b.itens);
+                return {
+                  rotulo: String(b.ano),
+                  conteudo: (
+                    <>
+                      <BarrasProporcao
+                        escala={escalaP5}
+                        itens={b.itens.map((x) => ({ partido: x.partido, proporcao: x.fatia, valor: pct1(x.fatia), volume: `${compacto(x.legenda)} votos · ${pct1(x.proporcao)} do partido`, sinal: x.ufs.length > 0 }))}
+                        descricao={`Fatia de cada partido no total de votos de legenda, deputado federal ${b.ano}, os cinco maiores (juntos, ${pct1(b.soma)}): ${b.itens.map((x) => `${x.partido}, ${pct1(x.fatia)} do total, ${inteiro(x.legenda)} votos de legenda, ${pct1(x.proporcao)} dos votos do partido${x.ufs.length ? ", sinalizado" : ""}`).join("; ")}.`}
+                      />
+                      <p className="bl-nota">
+                        <Trechos t={textoP5("soma", { soma: deCada100(b.soma) })} />
+                        {sinalizados && <>{" * "}<Trechos t={textoP5("sinalizados", { lista: sinalizados })} /></>}
+                      </p>
+                    </>
+                  ),
+                };
+              })}
+            />
+          )}
+        </section>
+        {destaqueP5 && (
+          <aside className="caso" aria-labelledby="h-caso-p5">
+            <h3 id="h-caso-p5"><Trechos t={textoP5("destaque", { partido: destaqueP5.partido, anoRef: destaqueP5.ref.ano, p: deCada100(destaqueP5.ref.proporcao), anoDepois: destaqueP5.depois.ano, q: deCada100(destaqueP5.depois.proporcao) })} /></h3>
+            <figure className="grafico">
+              <LinhaTempo
+                todosValores largura={300} altura={150} formato={pct1} piso={0}
+                teto={Math.ceil(Math.max(...destaqueP5.serie.map((p) => p.proporcao)) * 1.4 * 100) / 100}
+                series={[{ chave: "leg-destaque", rotulo: destaqueP5.partido, pontos: destaqueP5.serie.map((p) => ({ ano: p.ano, valor: p.proporcao })) }]}
+                descricao={`Parte dos votos do ${destaqueP5.partido} dada só à legenda, deputado federal: ${destaqueP5.serie.map((p) => `${p.ano}, ${pct1(p.proporcao)}`).join("; ")}.`}
+              />
+            </figure>
+          </aside>
+        )}
+      </div>
+    ),
+    acao: { rotulo: "Ver o voto de legenda no mapa", href: "/mapa?ver=legenda#mapa" },
+  } : null;
 
   // ---------- Plenário: os estreantes ao longo das eleições ----------
   const cadeiras = comoObjetos<LinhaCadeira>(leg?.cadeiras);
@@ -311,34 +449,152 @@ export default async function Inicio() {
   const anoInst = eleitosInst.length ? Math.max(...eleitosInst.map((l) => l.ano)) : null;
   const instrucao = anoInst !== null ? instrucaoComparada(eleitosInst, comoObjetos<LinhaPopulacaoInstrucao>(q4?.populacao), anoInst) : null;
 
-  // ---------- P6: idade ----------
-  const idades = idadeDoEleitorado(comoObjetos<LinhaEleitorado>(eleitorado?.eleitorado));
-  const id0 = idades[0], idN = idades[idades.length - 1];
+  // ---------- P7: para que lado pendem os votos (q7_vies): as faixas de deputado federal e a régua dos cargos ----------
+  const partidosP7 = comoObjetos<LinhaPartidoQ7>(q7?.partidos);
+  const faixasP7 = faixasDoCargo(partidosP7, CARGO_FAIXAS_P7);
+  const f0 = faixasP7[0], fN = faixasP7.at(-1);
+  // a média de deputado federal, a mesma nas seções 6 e 7
+  const vies0 = f0 && { ano: f0.ano, score: f0.media }, viesN = fN && { ano: fN.ano, score: fN.media };
+  const trocaP7 = trocaDeFaixas(faixasP7);
+  const textoP7 = (chave: string, valores: Record<string, string | number | null | undefined> = {}) => preencher(METODOLOGIA.p7.cartao?.[chave] ?? "", valores);
+  const anosCargos = anosCargosP7(partidosP7);
+  const mancheteP7 = trocaP7
+    ? manchete("p7", trocaP7.ganharam.length > 1 ? "padrao" : "uma-ganhou", {
+      anoAntes: trocaP7.antes.ano, perderam: listaFaixas(trocaP7.perderam), verbo: trocaP7.perderam.length > 1 ? "perderam" : "perdeu",
+      maior: FAIXA_COM_ARTIGO[trocaP7.ganharam[0]], maiorAntes: deCada100(trocaP7.antes.partes[trocaP7.ganharam[0]]), maiorDepois: deCada100(trocaP7.depois.partes[trocaP7.ganharam[0]]),
+      segunda: trocaP7.ganharam[1] && FAIXA_COM_ARTIGO[trocaP7.ganharam[1]],
+      segundaAntes: trocaP7.ganharam[1] && deCada100(trocaP7.antes.partes[trocaP7.ganharam[1]]), segundaDepois: trocaP7.ganharam[1] && deCada100(trocaP7.depois.partes[trocaP7.ganharam[1]]),
+    })
+    : f0 && fN && manchete("p7", "media", { antes: fmtScore(f0.media), anoAntes: f0.ano, depois: fmtScore(fN.media), ano: fN.ano });
+  const recP7: Recorte | null = f0 && fN && faixasP7.length > 1 && mancheteP7 ? {
+    rotulo: "Viés",
+    manchete: mancheteP7,
+    contexto: <Trechos t={textoP7(trocaP7?.perderam.includes("c") ? "contexto-centro" : "contexto", { antes: fmtScore(f0.media), depois: fmtScore(fN.media) })} />,
+    grafico: (
+      <figure className="grafico">
+        <BarrasFaixas
+          anos={faixasP7} formato={pct0}
+          descricao={`${textoP7("legenda")?.map((t) => t.texto).join("")}, nos seis estados: ${faixasP7.map((a) => `${a.ano}, ${FAIXAS_VIES.map((f) => `${f.rotulo.toLowerCase()} ${pct0(a.partes[f.id])}`).join(", ")}`).join("; ")}.`}
+        />
+        <figcaption className="bf-nota"><Trechos t={textoP7("legenda")} /></figcaption>
+      </figure>
+    ),
+    extra: anosCargos.length > 0 ? (
+      <div className="faixa faixa--inteira">
+        <section aria-labelledby="h-cargos-p7">
+          <h3 id="h-cargos-p7"><Trechos t={textoP7("cargos")} /></h3>
+          <Abas
+            nome="anos-p7" legenda="Eleição" inicial={anosCargos.length - 1}
+            itens={anosCargos.map((ano) => {
+              const cargos = cargosNoAno(partidosP7, ano);
+              const pres = cargos.find((c) => c.cargo === "Presidente")!, dep = cargos.find((c) => c.cargo === CARGO_FAIXAS_P7)!;
+              const distancia = emPontos(Math.round(Math.abs(dep.vies - pres.vies)));
+              return {
+                rotulo: String(ano),
+                conteudo: (
+                  <div className="cargos-ano">
+                    <figure className="grafico">
+                      <figcaption><span><Trechos t={textoP7("cargos-sub")} /></span></figcaption>
+                      <PontosVies
+                        cabeca={textoP7("cargos-cabeca")?.map((t) => t.texto).join("") ?? ""} formato={fmtScore}
+                        amplitude={{ de: Math.min(pres.posicao, dep.posicao), ate: Math.max(pres.posicao, dep.posicao), texto: distancia }}
+                        linhas={cargos.map((c) => ({ chave: c.cargo, rotulo: c.cargo, vies: c.vies, posicao: c.posicao }))}
+                        descricao={`Viés médio dos votos por cargo, seis estados, ${ano}, de −100 a +100: ${cargos.map((c) => `${c.cargo}, ${fmtScore(c.vies)}`).join("; ")}. Entre presidente e deputado federal: ${distancia}.`}
+                      />
+                    </figure>
+                    <div className="cargos-texto">
+                      <p className="il-comparacao"><Trechos t={textoP7("comparacao", { ano, pres: fmtScore(pres.vies), dep: fmtScore(dep.vies), distancia })} /></p>
+                      <p className="il-ressalva"><Trechos t={textoP7("ressalva")} /></p>
+                    </div>
+                  </div>
+                ),
+              };
+            })}
+          />
+        </section>
+      </div>
+    ) : undefined,
+    acao: { rotulo: "Ver o viés no mapa", href: `/mapa?ver=vies&ano=${fN.ano}#mapa` },
+  } : null;
 
-  // ---------- P7: viés ----------
-  const seriesVies = viesProporcionais(comoObjetos<LinhaVies>(vies?.vies));
-  const viesFed = seriesVies.find((s) => s.chave === "dep-federal");
-  const vies0 = viesFed?.pontos[0], viesN = viesFed?.pontos[viesFed.pontos.length - 1];
+  // ---------- P6: o eleitorado envelheceu, e o voto? (q6_idade_vies; o contexto usa o mesmo viés da P7) ----------
+  const idades = serieEleitoradoP6(comoObjetos<LinhaEleitoradoQ6>(q6?.eleitorado));
+  const id0 = idades[0], idN = idades.at(-1);
+  const quintosP6 = comoObjetos<LinhaQuintoQ6>(q6?.quintos), estadosP6 = comoObjetos<LinhaEstadoQ6>(q6?.estados);
+  const paineisP6 = anosIdadeOuLugar(quintosP6, estadosP6).flatMap((ano) => idadeOuLugar(quintosP6, estadosP6, ano) ?? []);
+  const painelP6 = paineisP6.at(-1);
+  const textoP6 = (chave: string, valores: Record<string, string | number | null | undefined> = {}) => preencher(METODOLOGIA.p6.cartao?.[chave] ?? "", valores);
+  const movP6 = vies0 && viesN ? movimentoVies(vies0.score, viesN.score) : null;
+  const recP6: Recorte | null = id0 && idN && idades.length > 1 && painelP6 ? {
+    rotulo: "Idade",
+    manchete: manchete("p6", leituraIdadeLugar(painelP6.amplitude), { antes: deCada100(id0.idosos), depois: deCada100(idN.idosos), anoAntes: id0.ano }),
+    contexto: movP6 && vies0 && viesN ? <Trechos t={textoP6(`contexto-${movP6.sentido}`, { movimento: movP6.movimento, antes: fmtScore(vies0.score), depois: fmtScore(viesN.score) })} /> : undefined,
+    grafico: (
+      <figure className="grafico grafico--compacto">
+        <LinhaTempo
+          rotulosFim largura={640} altura={260} formato={pct0} piso={0.1} teto={0.3}
+          series={[
+            { chave: "jovens", rotulo: "16 a 29 anos", pontos: idades.map((i) => ({ ano: i.ano, valor: i.jovens, municipal: i.ano % 4 === 0 })) },
+            { chave: "idosos", rotulo: "60 anos ou mais", pontos: idades.map((i) => ({ ano: i.ano, valor: i.idosos, municipal: i.ano % 4 === 0 })) },
+          ]}
+          descricao={`Parte do eleitorado dos seis estados por faixa de idade: ${idades.map((i) => `${i.ano}, ${pct0(i.jovens)} de 16 a 29 anos e ${pct0(i.idosos)} com 60 ou mais`).join("; ")}.`}
+        />
+        <figcaption><LegendaFormas /></figcaption>
+      </figure>
+    ),
+    extra: (
+      <div className="faixa faixa--inteira">
+        <section aria-labelledby="h-idade-lugar">
+          <h3 id="h-idade-lugar"><Trechos t={textoP6("titulo")} /></h3>
+          <Abas
+            nome="anos-p6" legenda="Eleição" inicial={paineisP6.length - 1}
+            itens={paineisP6.map((p) => {
+              const ai = p.amplitude.idade, al = p.amplitude.lugar;
+              return {
+                rotulo: String(p.ano),
+                conteudo: (
+                  <>
+                    <div className="idade-lugar">
+                      <figure className="grafico">
+                        <figcaption><b><Trechos t={textoP6("idade")} /></b><span><Trechos t={textoP6("idade-sub")} /></span></figcaption>
+                        <PontosVies
+                          cabeca={textoP6("idade-cabeca")?.map((t) => t.texto).join("") ?? ""}
+                          formato={fmtScore} amplitude={{ de: ai.de, ate: ai.ate, texto: emPontos(ai.pontos) }}
+                          linhas={p.idade.map((x) => ({
+                            chave: x.chave, rotulo: `${pct0(x.de)} a ${pct0(x.ate)}`, vies: x.vies, posicao: x.posicao,
+                            sub: (x.quinto === 1 ? textoP6("idade-jovens") : x.quinto === p.idade.length ? textoP6("idade-velhas") : null)?.map((t) => t.texto).join(""),
+                          }))}
+                          descricao={`Viés médio das cidades, deputado federal ${p.ano}, de −100 a +100, em cinco grupos pela parte de eleitores com 60 anos ou mais, do mais jovem ao mais velho: ${p.idade.map((x) => `${pct0(x.de)} a ${pct0(x.ate)}, ${fmtScore(x.vies)}`).join("; ")}. Do menor ao maior: ${emPontos(ai.pontos)}.`}
+                        />
+                      </figure>
+                      <figure className="grafico">
+                        <figcaption><b><Trechos t={textoP6("lugar")} /></b><span><Trechos t={textoP6("lugar-sub")} /></span></figcaption>
+                        <PontosVies
+                          cabeca={textoP6("lugar-cabeca")?.map((t) => t.texto).join("") ?? ""}
+                          formato={fmtScore} amplitude={{ de: al.de, ate: al.ate, texto: emPontos(al.pontos) }}
+                          linhas={p.lugar.map((x) => ({ chave: x.chave, rotulo: NOME_UF[x.uf] ?? x.uf, vies: x.vies, posicao: x.posicao }))}
+                          descricao={`Viés médio das cidades de cada estado, deputado federal ${p.ano}, de −100 a +100: ${p.lugar.map((x) => `${NOME_UF[x.uf] ?? x.uf}, ${fmtScore(x.vies)}`).join("; ")}. Do menor ao maior: ${emPontos(al.pontos)}.`}
+                        />
+                      </figure>
+                    </div>
+                    <p className="il-comparacao"><Trechos t={textoP6(`comparacao-${leituraIdadeLugar(p.amplitude)}`, { idade: emPontos(ai.pontos), lugar: emPontos(al.pontos) })} /></p>
+                  </>
+                ),
+              };
+            })}
+          />
+          <p className="il-ressalva"><Trechos t={textoP6("ressalva")} /></p>
+        </section>
+      </div>
+    ),
+    acao: { rotulo: "Ver a idade no mapa", href: `/mapa?ver=idade&ano=${idN.ano}#mapa` },
+  } : null;
 
   const secoes: Record<IdSecao, ReactNode> = {
     p3: (
       <Secao
-        id="p3" fonte="TSE · 1º turno" titulo="Quem deixou de votar?" acao={{ rotulo: "Ver a abstenção no mapa", href: "/mapa" }}
-        recortes={[abst && {
-          rotulo: "Abstenção",
-          manchete: manchete("p3", "padrao", { antes: pct1(abst.primeiro.taxa), anoAntes: abst.primeiro.ano, depois: pct1(abst.ultimo.taxa), ano: abst.ultimo.ano }),
-          grafico: (
-            <figure className="grafico">
-              <LinhaTempo
-                series={[{ chave: "abst", rotulo: "Abstenção", pontos: serieAbst.map((a) => ({ ano: a.ano, valor: a.taxa, municipal: a.municipal })) }]}
-                formato={pct1} piso={0} teto={Math.ceil((abst.maior.taxa * 1.25) * 20) / 20}
-                descricao={`Abstenção nos seis estados por eleição: ${serieAbst.map((a) => `${a.ano}, ${pct1(a.taxa)}`).join("; ")}.`}
-              />
-              <figcaption><LegendaFormas /></figcaption>
-            </figure>
-          ),
-          acao: { rotulo: "Ver a abstenção no mapa, município a município", href: "/mapa" },
-        }]}
+        id="p3" fonte={anosP3.length ? `TSE · 1º turno · ${Math.min(...anosP3)}–${ultimoP3}` : "TSE · 1º turno"} titulo="Quem deixou de votar?" variante="secao--larga secao--par"
+        acao={{ rotulo: "Ver a abstenção no mapa", href: "/mapa" }} recortes={[recP3]}
       />
     ),
     p1: (
@@ -372,26 +628,8 @@ export default async function Inicio() {
     ),
     p5: (
       <Secao
-        id="p5" fonte="TSE · votos por partido" titulo="Quantos votam só no partido?"
-        acao={{ rotulo: "Ver o voto de legenda no mapa", href: "/mapa?ver=legenda#mapa" }}
-        recortes={[leg0 && legN && {
-          rotulo: "Legenda",
-          manchete: manchete("p5", "padrao", { antes: pct1(leg0.parte), anoAntes: leg0.ano, depois: pct1(legN.parte), ano: legN.ano }),
-          grafico: (
-            <figure className="grafico">
-              <LinhaTempo
-                rotulosFim series={[
-                  { chave: "leg-dep", rotulo: "Deputados", pontos: legGeral.map((l) => ({ ano: l.ano, valor: l.parte })) },
-                  { chave: "leg-ver", rotulo: "Vereadores", pontos: legMun.map((l) => ({ ano: l.ano, valor: l.parte, municipal: true })), rotuloAbaixo: true },
-                ].filter((s) => s.pontos.length > 0)}
-                formato={pct1} piso={0} teto={Math.ceil(Math.max(...legenda.map((l) => l.parte)) * 1.3 * 100) / 100}
-                descricao={`Parte dos votos dada só à legenda, nos seis estados: ${legenda.map((l) => `${l.ano}, ${pct1(l.parte)}`).join("; ")}.`}
-              />
-              <figcaption><LegendaFormas /></figcaption>
-            </figure>
-          ),
-          acao: { rotulo: "Ver o voto de legenda no mapa", href: "/mapa?ver=legenda#mapa" },
-        }]}
+        id="p5" fonte={dep0 && depN ? `TSE · votos por partido · ${dep0.ano}–${Math.max(depN.ano, ...serieP5.vereadores.map((p) => p.ano))}` : "TSE · votos por partido"}
+        titulo="Quantos votam só no partido?" acao={{ rotulo: "Ver o voto de legenda no mapa", href: "/mapa?ver=legenda#mapa" }} recortes={[recP5]}
       />
     ),
     plenario: (
@@ -458,44 +696,15 @@ export default async function Inicio() {
     ),
     p6: (
       <Secao
-        id="p6" fonte="TSE · perfil do eleitorado" titulo="Quem vota está mais velho?"
-        acao={{ rotulo: "Ver a idade no mapa", href: "/mapa?ver=idade#mapa" }}
-        recortes={[id0 && idN && idades.length > 1 && {
-          rotulo: "Idade",
-          manchete: manchete("p6", "padrao", { anoAntes: id0.ano, jovensAntes: deCada100(id0.jovens), idososAntes: deCada100(id0.idosos), ano: idN.ano, jovens: deCada100(idN.jovens), idosos: deCada100(idN.idosos) }),
-          grafico: (
-            <figure className="grafico">
-              <LinhaTempo
-                rotulosFim
-                series={[
-                  { chave: "jovens", rotulo: "16 a 29 anos", pontos: idades.map((i) => ({ ano: i.ano, valor: i.jovens, municipal: i.ano % 4 === 0 })) },
-                  { chave: "idosos", rotulo: "60 anos ou mais", pontos: idades.map((i) => ({ ano: i.ano, valor: i.idosos, municipal: i.ano % 4 === 0 })) },
-                ]}
-                formato={pct0} piso={0.1} teto={0.3}
-                descricao={`Parte do eleitorado por faixa de idade: ${idades.map((i) => `${i.ano}, ${pct0(i.jovens)} de 16 a 29 anos e ${pct0(i.idosos)} com 60 ou mais`).join("; ")}.`}
-              />
-              <figcaption><LegendaFormas /></figcaption>
-            </figure>
-          ),
-          acao: { rotulo: "Ver a idade no mapa", href: `/mapa?ver=idade&ano=${idN.ano}#mapa` },
-        }]}
+        id="p6" fonte={id0 && idN ? `TSE · perfil do eleitorado e votos por partido · ${id0.ano}–${idN.ano}` : "TSE · perfil do eleitorado e votos por partido"}
+        titulo="Quem vota está mais velho, e isso muda o voto?"
+        acao={{ rotulo: "Ver a idade no mapa", href: "/mapa?ver=idade#mapa" }} recortes={[recP6]}
       />
     ),
     p7: (
       <Secao
-        id="p7" fonte="TSE · pesquisa BLS" titulo="Para que lado pendem os votos?" variante="secao--larga"
-        acao={{ rotulo: "Ver o viés no mapa", href: "/mapa?ver=vies#mapa" }}
-        recortes={[vies0 && viesN && seriesVies.length > 0 && {
-          rotulo: "Viés",
-          manchete: manchete("p7", "padrao", { antes: fmtScore(vies0.score), anoAntes: vies0.ano, depois: fmtScore(viesN.score), ano: viesN.ano }),
-          grafico: (
-            <figure className="grafico">
-              <ReguaVies series={seriesVies} formato={fmtScore}
-                descricao={`Viés dos votos nos seis estados, de −100 a +100. ${seriesVies.map((s) => `${s.cargo}: ${s.pontos.map((p) => `${p.ano}, ${fmtScore(p.score)}`).join("; ")}`).join(". ")}.`} />
-            </figure>
-          ),
-          acao: { rotulo: "Ver o viés no mapa", href: `/mapa?ver=vies&ano=${viesN.ano}#mapa` },
-        }]}
+        id="p7" fonte={f0 && fN ? `TSE e pesquisa BLS · ${f0.ano}–${fN.ano}` : "TSE e pesquisa BLS"} titulo="Para que lado pendem os votos?"
+        acao={{ rotulo: "Ver o viés no mapa", href: "/mapa?ver=vies#mapa" }} recortes={[recP7]}
       />
     ),
   };

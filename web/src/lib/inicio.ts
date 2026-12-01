@@ -1,9 +1,9 @@
 // A página inicial (/): as perguntas do dossiê respondidas em uma rolagem. Toda conta mora aqui: a página lê as tabelas
 // das análises (e o mapa.json), chama estas funções e só desenha. Nenhum número é escrito à mão: tudo sai das linhas.
 import { mediana, porteDe, PORTES, type LinhaResumo } from "./territorio";
-import { censoDoAno, classe, correlacao, indicadoresPorMunicipio, quantis, somarParticipacao, taxaDe, type LinhaIndicador, type LinhaMunicipio, type LinhaParticipacao } from "./abstencao";
+import { censoDoAno, classe, correlacao, indicadoresPorMunicipio, nomeProprio, quantis, somarParticipacao, taxaDe, type LinhaIndicador, type LinhaMunicipio, type LinhaParticipacao } from "./abstencao";
 import type { LinhaLegenda } from "./legenda";
-import type { LinhaCadeira, Casa, Renovacao } from "./legislativo";
+import { faixaVies, posicaoNaEscala, type LinhaCadeira, type Casa, type Faixa, type Renovacao } from "./legislativo";
 import { perfilEleitos, perfilPopulacao, partes, type LinhaEleitosInstrucao, type LinhaPopulacaoInstrucao } from "./instrucao";
 import { idadePorMunicipio, medirIdade, parear, serieVies, votadosPorMunicipio, type ChaveCargo, type LinhaEleitorado, type LinhaVies, type LinhaVotados } from "./vies";
 
@@ -103,6 +103,98 @@ export function indicadorXAbstencao(participacao: LinhaParticipacao[], indicador
   const r = correlacao(pares);
   return r === null ? null : { r, n: pares.length, ano, censo };
 }
+
+// ---------- P3: quem deixou de votar, pelo porte da cidade (análise q3_abstencao_porte) ----------
+
+export interface LinhaPorte { ano: number; porte: number; municipios: number; abstencao: number }
+export interface LinhaEleitoresAdultos { ano: number; municipios: number; mais_eleitores: number; abstencao_perderam: number | null; abstencao_cresceram: number | null }
+export interface LinhaExemploEleitores { ano: number; cod_ibge: string; nome: string; uf: string; aptos: number; adultos: number; razao: number }
+
+/** Os portes da análise (pelo eleitorado de 2022). Só as pontas têm destaque: é nelas que o "X" aparece. */
+export const PORTES_P3: Record<number, { rotulo: string; destaque: boolean }> = {
+  1: { rotulo: "até 10 mil eleitores", destaque: true },
+  2: { rotulo: "10 a 50 mil", destaque: false },
+  3: { rotulo: "50 a 200 mil", destaque: false },
+  4: { rotulo: "200 mil ou mais", destaque: true },
+};
+
+export interface PontoPorte { ano: number; valor: number; municipal: boolean }
+export interface SeriePorte { porte: number; rotulo: string; municipios: number; destaque: boolean; pontos: PontoPorte[] }
+
+/** Uma série por porte, do menor ao maior, com os anos em ordem; o número de municípios é o do ano do porte (2022). */
+export function seriesPorPorte(linhas: LinhaPorte[]): SeriePorte[] {
+  const portes = [...new Set(linhas.map((l) => l.porte))].filter((p) => PORTES_P3[p]).sort((a, b) => a - b);
+  return portes.map((porte) => {
+    const ls = linhas.filter((l) => l.porte === porte).sort((a, b) => a.ano - b.ano);
+    const municipios = ls.find((l) => l.ano === 2022)?.municipios ?? Math.max(...ls.map((l) => l.municipios));
+    return { porte, ...PORTES_P3[porte], municipios, pontos: ls.map((l) => ({ ano: l.ano, valor: l.abstencao, municipal: l.ano % 4 === 0 })) };
+  });
+}
+
+/**
+ * A cidade pequena (o menor porte) e a grande (o maior) na última eleição municipal e na última geral, e se o "X" se
+ * repete: em todo ano municipal a pequena falta menos que a grande, e em todo ano geral, mais. null sem as duas pontas.
+ */
+export function contrastePorte(series: SeriePorte[]): {
+  desde: number; repete: boolean;
+  pequena: { municipal: PontoPorte; geral: PontoPorte }; grande: { municipal: PontoPorte; geral: PontoPorte };
+} | null {
+  if (series.length < 2) return null;
+  const peq = series[0], gde = series[series.length - 1];
+  const ultimo = (s: SeriePorte, municipal: boolean) => s.pontos.filter((p) => p.municipal === municipal).at(-1);
+  const pm = ultimo(peq, true), pg = ultimo(peq, false), gm = ultimo(gde, true), gg = ultimo(gde, false);
+  if (!pm || !pg || !gm || !gg) return null;
+  const repete = peq.pontos.every((p) => {
+    const g = gde.pontos.find((q) => q.ano === p.ano);
+    return !g || (p.municipal ? p.valor < g.valor : p.valor > g.valor);
+  });
+  return { desde: Math.min(...peq.pontos.map((p) => p.ano)), repete, pequena: { municipal: pm, geral: pg }, grande: { municipal: gm, geral: gg } };
+}
+
+/**
+ * O eixo vertical da abstenção (0 a 1): de 2 em 2 pontos, com 1 ponto de folga acima e abaixo dos valores. Não começa
+ * no zero (todas as taxas ficam entre 15% e 25%), mas também não fecha nos valores: as pontas de 14% a 26% deixam a
+ * diferença de cerca de 8 pontos num eixo de 12, sem exagerá-la nem deixar faixa vazia.
+ */
+export function eixoAbstencao(valores: number[]): { de: number; ate: number; marcas: number[] } | null {
+  if (!valores.length) return null;
+  const de = Math.max(0, Math.floor((Math.min(...valores) - 0.01) * 50 + 1e-9) / 50);
+  const ate = Math.min(1, Math.ceil((Math.max(...valores) + 0.01) * 50 - 1e-9) / 50);
+  const marcas = Array.from({ length: Math.round((ate - de) * 50) + 1 }, (_, i) => Math.round((de + i * 0.02) * 100) / 100);
+  return { de, ate, marcas };
+}
+
+export interface CrescimentoAno { ano: number; perderam: number; cresceram: number }
+
+/**
+ * O cartão do descompasso entre eleitores e moradores: na eleição mais recente, quantas cidades de cada 100 têm mais
+ * eleitores que adultos; a abstenção das cidades que mais perderam e das que mais cresceram, em cada eleição geral e na
+ * última municipal; e o exemplo da análise, com o nome escrito como nome próprio.
+ */
+export function cartaoEleitores(linhas: LinhaEleitoresAdultos[], exemplo: LinhaExemploEleitores | undefined): {
+  ano: number; deCada100: string; gerais: CrescimentoAno[]; municipal: CrescimentoAno | null;
+  exemplo: { nome: string; uf: string; ano: number; aptos: number; adultos: number; razao: number } | null;
+} | null {
+  const validas = linhas.filter((l) => l.municipios > 0).sort((a, b) => a.ano - b.ano);
+  const ultima = validas.at(-1);
+  if (!ultima) return null;
+  const comAmbos = validas.flatMap((l) => (l.abstencao_perderam == null || l.abstencao_cresceram == null ? [] : [{ ano: l.ano, perderam: l.abstencao_perderam, cresceram: l.abstencao_cresceram }]));
+  return {
+    ano: ultima.ano,
+    deCada100: deCada100(ultima.mais_eleitores / ultima.municipios),
+    gerais: comAmbos.filter((c) => c.ano % 4 !== 0),
+    municipal: comAmbos.filter((c) => c.ano % 4 === 0).at(-1) ?? null,
+    exemplo: exemplo ? { nome: nomeProprio(exemplo.nome), uf: exemplo.uf, ano: exemplo.ano, aptos: exemplo.aptos, adultos: exemplo.adultos, razao: exemplo.razao } : null,
+  };
+}
+
+/** "27 contra 21 em 2022, 26 contra 21 em 2026": as eleições gerais do cartão, em "de cada 100". */
+export function paresCrescimento(gerais: CrescimentoAno[]): string {
+  return gerais.map((g) => `${deCada100(g.perderam)} contra ${deCada100(g.cresceram)} em ${g.ano}`).join(", ");
+}
+
+/** A diferença entre os dois grupos quase some: os "de cada 100" arredondados diferem em 1 ou menos. */
+export const quaseIgual = (a: number, b: number) => Math.abs(Math.round(a * 100) - Math.round(b * 100)) <= 1;
 
 /** A abstenção de cada estado no ano (somas antes da divisão), em ordem de sigla. */
 export function abstencaoPorEstado(participacao: LinhaParticipacao[], municipios: LinhaMunicipio[], ano: number): { uf: string; taxa: number }[] {
@@ -289,6 +381,132 @@ export function legendaPorAno(linhas: LinhaLegenda[]): { ano: number; parte: num
     .map(([ano, s]) => ({ ano, parte: s.leg / s.tot, legenda: s.leg, municipal: ano % 4 === 0 }));
 }
 
+// ---------- P5: quem vota só no partido (análise q5_legenda) ----------
+
+/** O recorte único da seção: manchete, barras e cartão são de deputado federal; a linha do tempo junta o vereador. */
+export const CARGO_P5 = "Deputado federal";
+
+export interface LinhaSerieLeg { ano: number; cargo: string; votos_legenda: number; votos_nominais: number }
+export interface LinhaPartidoLeg {
+  ano: number; cargo: string; numero: number; partido: string; votos_legenda: number; votos_nominais: number; ufs_legenda_maior: string | null;
+}
+export interface LinhaExclusaoLeg { ano: number; cargo: string; uf: string; votos_legenda: number }
+
+const proporcaoLeg = (legenda: number, nominais: number) => (legenda + nominais > 0 ? legenda / (legenda + nominais) : 0);
+
+/** A linha do tempo: deputado federal nos anos gerais e vereador nos municipais, a parte dos votos só na legenda. */
+export function serieLegendaP5(linhas: LinhaSerieLeg[]): { deputados: { ano: number; valor: number; municipal: boolean }[]; vereadores: { ano: number; valor: number; municipal: boolean }[] } {
+  const de = (cargo: string, municipal: boolean) => linhas.filter((l) => l.cargo === cargo).sort((a, b) => a.ano - b.ano)
+    .map((l) => ({ ano: l.ano, valor: proporcaoLeg(Number(l.votos_legenda), Number(l.votos_nominais)), municipal }));
+  return { deputados: de(CARGO_P5, false), vereadores: de("Vereador", true) };
+}
+
+export interface BarraLeg { partido: string; proporcao: number; legenda: number; votos: number; ufs: string[] }
+
+/**
+ * As barras de um ano (deputado federal): os partidos com pelo menos `piso` dos votos do cargo, ordenados pela parte
+ * dos próprios votos dada só à legenda (a maior primeiro), só os `n` primeiros se pedido, e a média geral (todos os
+ * partidos somados, antes da divisão).
+ */
+export function barrasLegenda(linhas: LinhaPartidoLeg[], ano: number, piso = 0.01, n = Infinity): { itens: BarraLeg[]; media: number } | null {
+  const doAno = linhas.filter((l) => l.ano === ano && l.cargo === CARGO_P5);
+  const votos = doAno.reduce((t, l) => t + Number(l.votos_legenda) + Number(l.votos_nominais), 0);
+  if (votos === 0) return null;
+  const legenda = doAno.reduce((t, l) => t + Number(l.votos_legenda), 0);
+  const itens = doAno
+    .map((l) => ({
+      partido: l.partido, legenda: Number(l.votos_legenda), votos: Number(l.votos_legenda) + Number(l.votos_nominais),
+      proporcao: proporcaoLeg(Number(l.votos_legenda), Number(l.votos_nominais)), ufs: l.ufs_legenda_maior ? l.ufs_legenda_maior.split(",") : [],
+    }))
+    .filter((b) => b.votos >= piso * votos)
+    .sort((a, b) => b.proporcao - a.proporcao || a.partido.localeCompare(b.partido))
+    .slice(0, n);
+  return { itens, media: legenda / votos };
+}
+
+/**
+ * O caso do cartão: o partido com a maior proporção na penúltima eleição geral, entre os que tiveram pelo menos `piso`
+ * dos votos, que caíram na última e que não estavam sinalizados (legenda acima dos nominais) naquele ano. A regra mora
+ * aqui; o nome do partido nunca é escrito na página.
+ */
+export function destaqueLegenda(linhas: LinhaPartidoLeg[], piso = 0.01): {
+  partido: string; ref: { ano: number; proporcao: number }; depois: { ano: number; proporcao: number };
+  serie: { ano: number; proporcao: number }[];
+} | null {
+  const federal = linhas.filter((l) => l.cargo === CARGO_P5);
+  const anos = [...new Set(federal.map((l) => l.ano))].sort((a, b) => a - b);
+  if (anos.length < 2) return null;
+  const anoRef = anos[anos.length - 2], anoDepois = anos[anos.length - 1];
+  const ref = barrasLegenda(federal, anoRef, piso), depois = barrasLegenda(federal, anoDepois, 0);
+  if (!ref || !depois) return null;
+  const candidatos = ref.itens.filter((b) => {
+    const d = depois.itens.find((x) => x.partido === b.partido);
+    return b.ufs.length === 0 && d !== undefined && d.proporcao < b.proporcao;
+  });
+  const top = candidatos[0];   // as barras já vêm da maior proporção para a menor
+  if (!top) return null;
+  const serie = anos.flatMap((ano) => {
+    const l = federal.find((x) => x.ano === ano && x.partido === top.partido);
+    return l ? [{ ano, proporcao: proporcaoLeg(Number(l.votos_legenda), Number(l.votos_nominais)) }] : [];
+  });
+  return {
+    partido: top.partido, ref: { ano: anoRef, proporcao: top.proporcao },
+    depois: { ano: anoDepois, proporcao: depois.itens.find((x) => x.partido === top.partido)!.proporcao }, serie,
+  };
+}
+
+/** As UFs que ficaram fora da conta, por ano: "Amapá" em 2026. Vazio quando a API não devolve exclusões. */
+export function exclusoesPorAno(linhas: LinhaExclusaoLeg[], nomes: Record<string, string>): { ano: number; lista: string }[] {
+  const anos = [...new Set(linhas.map((l) => l.ano))].sort((a, b) => a - b);
+  return anos.map((ano) => ({
+    ano, lista: new Intl.ListFormat("pt-BR").format([...new Set(linhas.filter((l) => l.ano === ano).map((l) => nomes[l.uf] ?? l.uf))].sort()),
+  }));
+}
+
+/** Os sinalizados entre as barras, por UF: "PE (PDT)", "RR (PP e PCdoB)". Vazio sem nenhum. */
+export function listaSinalizados(itens: BarraLeg[]): string {
+  const porUf = new Map<string, string[]>();
+  for (const b of itens) for (const uf of b.ufs) porUf.set(uf, [...(porUf.get(uf) ?? []), b.partido]);
+  const fmt = new Intl.ListFormat("pt-BR");
+  return fmt.format([...porUf.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([uf, ps]) => `${uf} (${fmt.format(ps)})`));
+}
+
+export interface FatiaLeg extends BarraLeg { fatia: number }
+
+/**
+ * As barras da seção num ano (deputado federal): os `n` partidos com a maior fatia do total de votos só na legenda
+ * (todos os partidos somados no denominador), com a parte dos votos do próprio partido que foi só para a legenda, e
+ * quanto os `n` somam juntos. Sem piso: um partido pequeno não chega a ter uma fatia grande.
+ */
+export function fatiasLegenda(linhas: LinhaPartidoLeg[], ano: number, n = 5): { itens: FatiaLeg[]; soma: number; totalLegenda: number } | null {
+  const todos = barrasLegenda(linhas, ano, 0);
+  const totalLegenda = todos?.itens.reduce((t, b) => t + b.legenda, 0) ?? 0;
+  if (!todos || totalLegenda === 0) return null;
+  const itens = todos.itens.map((b) => ({ ...b, fatia: b.legenda / totalLegenda }))
+    .sort((a, b) => b.fatia - a.fatia || a.partido.localeCompare(b.partido)).slice(0, n);
+  return { itens, soma: itens.reduce((t, b) => t + b.fatia, 0), totalLegenda };
+}
+
+/** A maior fatia entre os anos: a mesma escala nas pílulas de ano, para comparar um ano com o outro. */
+export const maiorFatia = (anos: { itens: FatiaLeg[] }[]) => Math.max(0.0001, ...anos.flatMap((a) => a.itens.map((b) => b.fatia)));
+
+// ---------- Índice das teclas: qual seção está na tela ----------
+
+/**
+ * A seção ativa no trilho de teclas: a última cujo topo já passou da `linha` (perto do alto da tela, onde as âncoras
+ * levam). No fim da página, quando as últimas seções não chegam a subir até a linha, vale a última que aparece na tela.
+ * Antes da primeira, nenhuma. Não depende da altura das seções nem da tela (uma seção baixa não deixa a seguinte acesa).
+ */
+export function secaoAtiva(tops: { id: string; top: number }[], { linha, altura, noFim }: { linha: number; altura: number; noFim: boolean }): string | null {
+  if (noFim) {
+    const visiveis = tops.filter((t) => t.top < altura);
+    if (visiveis.length) return visiveis[visiveis.length - 1].id;
+  }
+  let atual: string | null = null;
+  for (const t of tops) if (t.top <= linha) atual = t.id;
+  return atual;
+}
+
 // ---------- Legislativo: renovação (legislativo, tabela cadeiras) ----------
 
 export const ORDEM_RENOVACAO: Renovacao[] = ["reeleito", "ja_eleito", "estreante"];
@@ -367,6 +585,157 @@ export function lerRelacao(r: number): string {
   if (f < 0.1) return "quase nenhuma relação";
   return `relação ${f < 0.3 ? "fraca" : f < 0.5 ? "moderada" : "forte"}`;
 }
+
+// ---------- P6 na página inicial: a idade do eleitorado e o viés dos municípios (q6_idade_vies) ----------
+
+export interface LinhaEleitoradoQ6 { ano: number; eleitores: number; jovens: number; idosos: number }
+export interface LinhaQuintoQ6 { ano: number; quinto: number; municipios: number; idosos_min: number; idosos_max: number; vies: number }
+export interface LinhaEstadoQ6 { ano: number; uf: string; municipios: number; vies: number }
+
+/** A parte de 16 a 29 anos e a de 60 anos ou mais no eleitorado dos seis estados, eleição a eleição. */
+export function serieEleitoradoP6(linhas: LinhaEleitoradoQ6[]): { ano: number; jovens: number; idosos: number }[] {
+  return linhas.filter((l) => l.eleitores > 0).sort((a, b) => a.ano - b.ano)
+    .map((l) => ({ ano: l.ano, jovens: l.jovens / l.eleitores, idosos: l.idosos / l.eleitores }));
+}
+
+/** Uma linha de um dos dois gráficos de pontos: o viés médio e a posição dele na escala de −100 a +100 (0 a 1). */
+export interface PontoViesP6 { chave: string; vies: number; posicao: number; municipios: number }
+export interface QuintoP6 extends PontoViesP6 { quinto: number; de: number; ate: number }
+export interface EstadoP6 extends PontoViesP6 { uf: string }
+/** A distância entre o menor e o maior ponto de um gráfico: em pontos de viés e nas posições da escala. */
+export interface AmplitudeP6 { menor: number; maior: number; pontos: number; de: number; ate: number }
+
+const amplitudeDe = (vs: number[]): AmplitudeP6 => {
+  const menor = Math.min(...vs), maior = Math.max(...vs);
+  return { menor, maior, pontos: Math.round(maior - menor), de: posicaoNaEscala(menor), ate: posicaoNaEscala(maior) };
+};
+
+/**
+ * Os dois gráficos de um ano, na MESMA escala (−100 a +100, `posicaoNaEscala`): o viés médio dos municípios por quinto
+ * da parte de eleitores com 60 anos ou mais (do mais jovem ao mais velho) e por estado (do mais à esquerda ao mais à
+ * direita), cada um com a distância entre o menor e o maior ponto. Nulo se faltar um dos dois no ano.
+ */
+export function idadeOuLugar(quintos: LinhaQuintoQ6[], estados: LinhaEstadoQ6[], ano: number): { ano: number; idade: QuintoP6[]; lugar: EstadoP6[]; amplitude: { idade: AmplitudeP6; lugar: AmplitudeP6 } } | null {
+  const idade = quintos.filter((l) => l.ano === ano).sort((a, b) => a.quinto - b.quinto)
+    .map((l) => ({ chave: `q${l.quinto}`, quinto: l.quinto, de: l.idosos_min, ate: l.idosos_max, vies: l.vies, posicao: posicaoNaEscala(l.vies), municipios: l.municipios }));
+  const lugar = estados.filter((l) => l.ano === ano).sort((a, b) => a.vies - b.vies || a.uf.localeCompare(b.uf))
+    .map((l) => ({ chave: l.uf, uf: l.uf, vies: l.vies, posicao: posicaoNaEscala(l.vies), municipios: l.municipios }));
+  if (idade.length < 2 || lugar.length < 2) return null;
+  return { ano, idade, lugar, amplitude: { idade: amplitudeDe(idade.map((p) => p.vies)), lugar: amplitudeDe(lugar.map((p) => p.vies)) } };
+}
+
+export interface LinhaCorrelacaoQ6 { ano: number; uf: string | null; municipios: number; r: number | null }
+
+/**
+ * A correlação entre o viés e a parte de 60+ para a /sobre: uma linha para os seis estados (uf vazia) e uma por UF, em
+ * ordem alfabética, com uma coluna por ano; o número de municípios é o do ano mais recente.
+ */
+export function tabelaCorrelacaoP6(linhas: LinhaCorrelacaoQ6[]): { anos: number[]; linhas: { uf: string | null; municipios: number; r: (number | null)[] }[] } {
+  const anos = [...new Set(linhas.map((l) => l.ano))].sort((a, b) => a - b);
+  const ufs = [...new Set(linhas.map((l) => l.uf))].sort((a, b) => (a === null ? -1 : b === null ? 1 : a.localeCompare(b)));
+  return {
+    anos,
+    linhas: ufs.map((uf) => {
+      const da = linhas.filter((l) => l.uf === uf);
+      const recente = da.reduce((m, l) => (l.ano > m.ano ? l : m), da[0]);
+      return { uf, municipios: recente.municipios, r: anos.map((ano) => da.find((l) => l.ano === ano)?.r ?? null) };
+    }),
+  };
+}
+
+/** Os anos com os dois gráficos, do mais antigo ao mais novo (as pílulas da seção). */
+export const anosIdadeOuLugar = (quintos: LinhaQuintoQ6[], estados: LinhaEstadoQ6[]) =>
+  [...new Set(quintos.map((l) => l.ano))].sort((a, b) => a - b).filter((ano) => idadeOuLugar(quintos, estados, ano) !== null);
+
+/**
+ * Qual texto vale para o ano: "padrao" quando a distância entre os estados é pelo menos o dobro da distância entre os
+ * quintos de idade (o lugar pesa mais), "parecido" quando não. A manchete e a frase sob os gráficos usam a mesma regra.
+ */
+export const leituraIdadeLugar = (a: { idade: AmplitudeP6; lugar: AmplitudeP6 }): "padrao" | "parecido" =>
+  a.lugar.maior - a.lugar.menor >= 2 * (a.idade.maior - a.idade.menor) ? "padrao" : "parecido";
+
+/** "4 pontos", "1 ponto". */
+export const emPontos = (n: number) => `${n} ${Math.abs(n) === 1 ? "ponto" : "pontos"}`;
+
+const DE_FAIXA: Record<Faixa, string> = { e: "da esquerda", ce: "da centro-esquerda", c: "do centro", cd: "da centro-direita", d: "da direita" };
+const PARA_FAIXA: Record<Faixa, string> = { e: "para a esquerda", ce: "para a centro-esquerda", c: "para o centro", cd: "para a centro-direita", d: "para a direita" };
+const DENTRO_FAIXA: Record<Faixa, string> = { e: "dentro da esquerda", ce: "dentro da centro-esquerda", c: "dentro do centro", cd: "dentro da centro-direita", d: "dentro da direita" };
+
+/**
+ * Para onde o voto foi entre dois anos, em palavras das faixas de viés: "da centro-direita para o centro" ou, na mesma
+ * faixa, "mais para a esquerda, dentro do centro". `sentido` escolhe a frase de contexto.
+ */
+export function movimentoVies(antes: number, depois: number): { sentido: "esquerda" | "direita" | "parado"; movimento: string } {
+  const fa = faixaVies(antes), fd = faixaVies(depois);
+  const sentido = depois < antes - 0.5 ? "esquerda" : depois > antes + 0.5 ? "direita" : "parado";
+  if (fa !== fd) return { sentido, movimento: `${DE_FAIXA[fa]} ${PARA_FAIXA[fd]}` };
+  return { sentido, movimento: sentido === "parado" ? `quase igual, ${DENTRO_FAIXA[fd]}` : `mais para a ${sentido}, ${DENTRO_FAIXA[fd]}` };
+}
+
+// ---------- P7 na página inicial: para que lado pendem os votos (q7_vies) ----------
+
+export interface LinhaPartidoQ7 { ano: number; cargo: string; partido: string; score: number | null; votos: number }
+
+/** Os cargos da segunda faixa, na ordem das linhas da régua. */
+export const CARGOS_P7 = ["Presidente", "Senador", "Governador", "Deputado federal"] as const;
+export const CARGO_FAIXAS_P7 = "Deputado federal";
+export const ORDEM_FAIXAS: Faixa[] = ["e", "ce", "c", "cd", "d"];
+
+/** A faixa com artigo, para as frases: "a esquerda", "o centro". */
+export const FAIXA_COM_ARTIGO: Record<Faixa, string> = { e: "a esquerda", ce: "a centro-esquerda", c: "o centro", cd: "a centro-direita", d: "a direita" };
+
+/** A média das notas dos partidos, ponderada pelos votos (só os votos de partidos com nota), num ano e cargo. */
+export function mediaVies(linhas: LinhaPartidoQ7[], ano: number, cargo: string): number | null {
+  let soma = 0, votos = 0;
+  for (const l of linhas) if (l.ano === ano && l.cargo === cargo && l.score !== null) { soma += l.score * l.votos; votos += l.votos; }
+  return votos > 0 ? soma / votos : null;
+}
+
+/** Um ano de um cargo: a parte dos votos em cada faixa (sobre todos os votos, com e sem nota) e a média. */
+export interface FaixasAno { ano: number; partes: Record<Faixa, number>; semNota: number; media: number }
+
+/** As faixas do cargo eleição a eleição, do ano mais antigo ao mais novo. */
+export function faixasDoCargo(linhas: LinhaPartidoQ7[], cargo: string): FaixasAno[] {
+  const anos = [...new Set(linhas.filter((l) => l.cargo === cargo).map((l) => l.ano))].sort((a, b) => a - b);
+  return anos.flatMap((ano) => {
+    const doAno = linhas.filter((l) => l.ano === ano && l.cargo === cargo);
+    const total = doAno.reduce((t, l) => t + l.votos, 0), media = mediaVies(linhas, ano, cargo);
+    if (total === 0 || media === null) return [];
+    const partes = Object.fromEntries(ORDEM_FAIXAS.map((f) => [f, 0])) as Record<Faixa, number>;
+    let semNota = 0;
+    for (const l of doAno) if (l.score === null) semNota += l.votos / total; else partes[faixaVies(l.score)] += l.votos / total;
+    return [{ ano, partes, semNota, media }];
+  });
+}
+
+/**
+ * O que mudou entre a primeira e a última eleição: as faixas que perderam espaço (queda de pelo menos `limiar`, da maior
+ * queda para a menor) e as que ganharam (da maior alta para a menor). Nulo se faltar um dos dois lados.
+ */
+export function trocaDeFaixas(serie: FaixasAno[], limiar = 0.03): { antes: FaixasAno; depois: FaixasAno; perderam: Faixa[]; ganharam: Faixa[] } | null {
+  const antes = serie[0], depois = serie.at(-1);
+  if (!antes || !depois || antes === depois) return null;
+  const dif = (f: Faixa) => depois.partes[f] - antes.partes[f];
+  const perderam = ORDEM_FAIXAS.filter((f) => dif(f) <= -limiar).sort((a, b) => dif(a) - dif(b));
+  const ganharam = ORDEM_FAIXAS.filter((f) => dif(f) >= limiar).sort((a, b) => dif(b) - dif(a));
+  return perderam.length && ganharam.length ? { antes, depois, perderam, ganharam } : null;
+}
+
+/** "a direita e o centro" */
+export const listaFaixas = (fs: Faixa[]) => new Intl.ListFormat("pt-BR").format(fs.map((f) => FAIXA_COM_ARTIGO[f]));
+
+/** Os cargos de um ano, na ordem de `CARGOS_P7`, com a média e a posição dela na escala de −100 a +100 (0 a 1). */
+export function cargosNoAno(linhas: LinhaPartidoQ7[], ano: number): { cargo: string; vies: number; posicao: number }[] {
+  return CARGOS_P7.flatMap((cargo) => {
+    const vies = mediaVies(linhas, ano, cargo);
+    return vies === null ? [] : [{ cargo, vies, posicao: posicaoNaEscala(vies) }];
+  });
+}
+
+/** Os anos com presidente e deputado federal (a frase compara os dois), do mais antigo ao mais novo. */
+export const anosCargosP7 = (linhas: LinhaPartidoQ7[]) =>
+  [...new Set(linhas.map((l) => l.ano))].sort((a, b) => a - b)
+    .filter((ano) => mediaVies(linhas, ano, "Presidente") !== null && mediaVies(linhas, ano, CARGO_FAIXAS_P7) !== null);
 
 // ---------- P7: viés (vies, tabela vies) ----------
 
