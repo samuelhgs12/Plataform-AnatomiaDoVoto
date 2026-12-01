@@ -4,7 +4,7 @@
 // prefers-reduced-motion, e partem do estado já visível.
 import type { CSSProperties, ReactNode } from "react";
 import { caminho, escala, espalhar } from "@/lib/grafico";
-import { hemiciclo, FAIXAS_VIES, posicaoNaEscala, type Renovacao } from "@/lib/legislativo";
+import { hemiciclo, FAIXAS_VIES, type Faixa, type Renovacao } from "@/lib/legislativo";
 import { NIVEIS } from "@/lib/instrucao";
 import { ladoProporcional, ROTULO_PROPAGANDA, type PontoCarreira, type TipoPropaganda } from "@/lib/inicio";
 
@@ -303,36 +303,50 @@ export function BarrasPares({ eleitos, populacao, descricao, rotulos }: { eleito
   );
 }
 
-// ---------- P7: régua do viés ----------
+// ---------- P7: para que lado pendem os votos, faixa a faixa ----------
 
 /**
- * A régua de −100 a +100 com as cinco faixas do Legislativo escritas no topo; cada eleição numa linha (o ano à esquerda,
- * o ponto na posição e o número ao lado), agrupadas por cargo. Neutra: as faixas alternam dois cinzas (só posição e
- * rótulo), sem o vermelho e o azul do mapa.
+ * Uma barra de 100% por eleição, as cinco faixas de viés da esquerda para a direita nas cores do mapa (`--vi-*`), com a
+ * parte de cada uma escrita dentro do trecho (quando cabe; a descrição tem todas). Entre duas barras, uma faixa
+ * translúcida liga o trecho da mesma faixa de um ano ao outro: o que encolhe ou cresce aparece como um funil.
  */
-export function ReguaVies({ series, descricao, formato }: { series: { cargo: string; pontos: { ano: number; score: number }[] }[]; descricao: string; formato: (v: number) => string }) {
-  let k = 0;
+export function BarrasFaixas({ anos, formato, descricao }: {
+  anos: { ano: number; partes: Record<Faixa, number> }[]; formato: (v: number) => string; descricao: string;
+}) {
+  const L = 700, e = 58, barra = 40, vao = 58;
+  const largura = L - e;
+  const trechos = anos.map((a) => {
+    let x = e;
+    return FAIXAS_VIES.map((f) => { const w = a.partes[f.id] * largura, t = { id: f.id, x, w, p: a.partes[f.id] }; x += w; return t; });
+  });
+  const y = (i: number) => i * (barra + vao);
+  const A = y(anos.length - 1) + barra;
   return (
-    <div className="regua-vies" role="img" aria-label={descricao}>
-      <div className="rv-cabeca" aria-hidden="true">
-        <span />
-        <div>{FAIXAS_VIES.map((f) => <span key={f.id}>{f.rotulo}<small>{f.de} a {f.ate}</small></span>)}</div>
-      </div>
-      {series.map((s) => (
-        <div key={s.cargo} className="rv-grupo">
-          <p className="rv-cargo">{s.cargo}</p>
-          {s.pontos.map((p) => (
-            <div key={p.ano} className="rv-linha">
-              <span className="rv-ano">{p.ano}</span>
-              <div className="rv-trilho">
-                {FAIXAS_VIES.map((f) => <i key={f.id} className="rv-faixa" />)}
-                <i className="rv-zero" />
-                <span className="rv-ponto" style={css({ "--x": posicaoNaEscala(p.score), "--i": k++ })}><b>{formato(p.score)}</b></span>
-              </div>
-            </div>
-          ))}
-        </div>
-      ))}
+    <div className="barras-faixas">
+      <ul className="bf-legenda" aria-hidden="true">
+        {FAIXAS_VIES.map((f) => <li key={f.id}><i className={`bf-cor v-${f.id}`} />{f.rotulo}</li>)}
+      </ul>
+      <svg viewBox={`0 0 ${L} ${A}`} role="img" aria-label={descricao}>
+        <g className="bf-ligacoes">
+          {trechos.slice(1).map((t, i) => t.map((b, k) => {
+            const a = trechos[i][k], y0 = y(i) + barra, y1 = y(i + 1);
+            return <path key={`${i}-${b.id}`} className={`v-${b.id}`} d={`M${a.x},${y0} L${a.x + a.w},${y0} L${b.x + b.w},${y1} L${b.x},${y1} Z`} />;
+          }))}
+        </g>
+        {anos.map((a, i) => (
+          <g key={a.ano} className="bf-ano">
+            <text className="bf-rotulo-ano" x={0} y={y(i) + barra / 2 + 5.5}>{a.ano}</text>
+            <g className="bf-barra" style={css({ "--i": i })}>
+              {trechos[i].map((b) => (
+                <g key={b.id} className={`bf-trecho v-${b.id}`}>
+                  <rect x={b.x} y={y(i)} width={Math.max(0, b.w - 2)} height={barra} />
+                  {b.w >= 26 && <text className={b.w < 44 ? "estreito" : undefined} x={b.x + (b.w - 2) / 2} y={y(i) + barra / 2 + 5} textAnchor="middle">{formato(b.p)}</text>}
+                </g>
+              ))}
+            </g>
+          </g>
+        ))}
+      </svg>
     </div>
   );
 }

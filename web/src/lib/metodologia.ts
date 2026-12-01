@@ -378,6 +378,7 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Presidente: os votos de cada candidato no município, 1º turno, contam para o partido dele (não para a coligação).",
       "As cores do mapa são nove faixas fixas, iguais em todos os anos e cargos: de −45 ou menos (vermelho) a +45 ou mais (azul), com o centro entre −5 e +5. As faixas são mais finas perto do centro porque a média de muitos partidos puxa para o meio.",
       "O nome da faixa (Esquerda, Centro-esquerda, Centro, Centro-direita, Direita) segue os cortes do Legislativo: ±20 e ±60.",
+      "Na página inicial, as barras mostram a parte dos votos para deputado federal dos seis estados que foi para partidos de cada faixa, pela nota do partido no ano, em 2018, 2022 e 2026. A régua dos cargos mostra a média ponderada pelos votos de presidente, senador, governador e deputado federal no mesmo ano.",
     ],
     limites: [
       "É o viés dos partidos votados, não do eleitor: quem vota num candidato pode não concordar com o partido dele.",
@@ -386,10 +387,26 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "Parte dos scores vem de fontes complementares (fusão de partidos, onda vizinha da pesquisa ou classificação editorial) quando a pesquisa não mediu o partido; votos em partido sem score ficam fora da média, e o painel avisa quanto.",
       "Nos cargos majoritários, o voto pesa a pessoa mais que o partido: o viés de presidente, governador ou senador diz mais sobre os candidatos fortes do lugar. Em presidente, o score é o do partido do candidato, mesmo quando a coligação é ampla.",
       "Cada cargo tem só os anos em que foi disputado: três pontos nos cargos das eleições gerais (2018, 2022, 2026) e dois nos municipais (2020, 2024).",
+      "Parte da troca entre faixas de 2018 para 2022 vem dos partidos, não do eleitor: o PSL (nota de +80 em 2018), partido mais votado para deputado federal naquele ano, se fundiu ao DEM no União Brasil, e muitos dos seus eleitos foram para o PL, com nota de centro-direita.",
+      "Para senador, em 2018 e 2026 cada eleitor votou em dois candidatos (duas vagas) e em 2022 em um: os dois votos contam, e a média de um ano com duas vagas não é igual à de um ano com uma.",
     ],
-    sql: ["api/app/analises/vies.sql"],
-    manchete: { padrao: "Nos votos para deputado federal dos seis estados, o viés foi de {antes} em {anoAntes} a **{depois} em {ano}**, numa escala de −100 (esquerda) a +100 (direita)." },
+    sql: ["api/app/analises/q7_vies.sql", "api/app/analises/vies.sql"],
+    manchete: {
+      padrao: "Desde {anoAntes}, {perderam} {verbo} espaço nos votos para deputado federal: **{maior} foi de {maiorAntes} para {maiorDepois} de cada 100**, e {segunda}, de {segundaAntes} para {segundaDepois}.",
+      "uma-ganhou": "Desde {anoAntes}, {perderam} {verbo} espaço nos votos para deputado federal: **{maior} foi de {maiorAntes} para {maiorDepois} de cada 100**.",
+      media: "Nos votos para deputado federal dos seis estados, o viés foi de {antes} em {anoAntes} a **{depois} em {ano}**, numa escala de −100 (esquerda) a +100 (direita).",
+    },
     contexto: "É o viés dos partidos votados, não o de cada eleitor.",
+    cartao: {
+      "contexto-centro": "Na média, o viés foi de {antes} para {depois}, mais perto do centro, mesmo com o centro perdendo espaço: a média esconde para onde os votos foram.",
+      contexto: "Na média, o viés foi de {antes} para {depois}, numa escala de −100 (esquerda) a +100 (direita).",
+      legenda: "Parte dos votos para deputado federal em partidos de cada faixa, pela nota do partido",
+      cargos: "E nos outros cargos?",
+      "cargos-sub": "A média dos votos de cada cargo, nos mesmos seis estados",
+      "cargos-cabeca": "Cargo",
+      comparacao: "Em {ano}, o voto para presidente ficou em {pres} e o para deputado federal em {dep}: **{distancia} de distância**, nos mesmos seis estados.",
+      ressalva: "Presidente, senador e governador têm poucos candidatos e alianças entre partidos: a nota é a do partido de cada candidato, e o resultado diz mais sobre quem eram os candidatos fortes do que sobre o eleitor.",
+    },
   },
 
   p5: {

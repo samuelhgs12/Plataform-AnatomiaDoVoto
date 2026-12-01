@@ -672,6 +672,71 @@ export function movimentoVies(antes: number, depois: number): { sentido: "esquer
   return { sentido, movimento: sentido === "parado" ? `quase igual, ${DENTRO_FAIXA[fd]}` : `mais para a ${sentido}, ${DENTRO_FAIXA[fd]}` };
 }
 
+// ---------- P7 na página inicial: para que lado pendem os votos (q7_vies) ----------
+
+export interface LinhaPartidoQ7 { ano: number; cargo: string; partido: string; score: number | null; votos: number }
+
+/** Os cargos da segunda faixa, na ordem das linhas da régua. */
+export const CARGOS_P7 = ["Presidente", "Senador", "Governador", "Deputado federal"] as const;
+export const CARGO_FAIXAS_P7 = "Deputado federal";
+export const ORDEM_FAIXAS: Faixa[] = ["e", "ce", "c", "cd", "d"];
+
+/** A faixa com artigo, para as frases: "a esquerda", "o centro". */
+export const FAIXA_COM_ARTIGO: Record<Faixa, string> = { e: "a esquerda", ce: "a centro-esquerda", c: "o centro", cd: "a centro-direita", d: "a direita" };
+
+/** A média das notas dos partidos, ponderada pelos votos (só os votos de partidos com nota), num ano e cargo. */
+export function mediaVies(linhas: LinhaPartidoQ7[], ano: number, cargo: string): number | null {
+  let soma = 0, votos = 0;
+  for (const l of linhas) if (l.ano === ano && l.cargo === cargo && l.score !== null) { soma += l.score * l.votos; votos += l.votos; }
+  return votos > 0 ? soma / votos : null;
+}
+
+/** Um ano de um cargo: a parte dos votos em cada faixa (sobre todos os votos, com e sem nota) e a média. */
+export interface FaixasAno { ano: number; partes: Record<Faixa, number>; semNota: number; media: number }
+
+/** As faixas do cargo eleição a eleição, do ano mais antigo ao mais novo. */
+export function faixasDoCargo(linhas: LinhaPartidoQ7[], cargo: string): FaixasAno[] {
+  const anos = [...new Set(linhas.filter((l) => l.cargo === cargo).map((l) => l.ano))].sort((a, b) => a - b);
+  return anos.flatMap((ano) => {
+    const doAno = linhas.filter((l) => l.ano === ano && l.cargo === cargo);
+    const total = doAno.reduce((t, l) => t + l.votos, 0), media = mediaVies(linhas, ano, cargo);
+    if (total === 0 || media === null) return [];
+    const partes = Object.fromEntries(ORDEM_FAIXAS.map((f) => [f, 0])) as Record<Faixa, number>;
+    let semNota = 0;
+    for (const l of doAno) if (l.score === null) semNota += l.votos / total; else partes[faixaVies(l.score)] += l.votos / total;
+    return [{ ano, partes, semNota, media }];
+  });
+}
+
+/**
+ * O que mudou entre a primeira e a última eleição: as faixas que perderam espaço (queda de pelo menos `limiar`, da maior
+ * queda para a menor) e as que ganharam (da maior alta para a menor). Nulo se faltar um dos dois lados.
+ */
+export function trocaDeFaixas(serie: FaixasAno[], limiar = 0.03): { antes: FaixasAno; depois: FaixasAno; perderam: Faixa[]; ganharam: Faixa[] } | null {
+  const antes = serie[0], depois = serie.at(-1);
+  if (!antes || !depois || antes === depois) return null;
+  const dif = (f: Faixa) => depois.partes[f] - antes.partes[f];
+  const perderam = ORDEM_FAIXAS.filter((f) => dif(f) <= -limiar).sort((a, b) => dif(a) - dif(b));
+  const ganharam = ORDEM_FAIXAS.filter((f) => dif(f) >= limiar).sort((a, b) => dif(b) - dif(a));
+  return perderam.length && ganharam.length ? { antes, depois, perderam, ganharam } : null;
+}
+
+/** "a direita e o centro" */
+export const listaFaixas = (fs: Faixa[]) => new Intl.ListFormat("pt-BR").format(fs.map((f) => FAIXA_COM_ARTIGO[f]));
+
+/** Os cargos de um ano, na ordem de `CARGOS_P7`, com a média e a posição dela na escala de −100 a +100 (0 a 1). */
+export function cargosNoAno(linhas: LinhaPartidoQ7[], ano: number): { cargo: string; vies: number; posicao: number }[] {
+  return CARGOS_P7.flatMap((cargo) => {
+    const vies = mediaVies(linhas, ano, cargo);
+    return vies === null ? [] : [{ cargo, vies, posicao: posicaoNaEscala(vies) }];
+  });
+}
+
+/** Os anos com presidente e deputado federal (a frase compara os dois), do mais antigo ao mais novo. */
+export const anosCargosP7 = (linhas: LinhaPartidoQ7[]) =>
+  [...new Set(linhas.map((l) => l.ano))].sort((a, b) => a - b)
+    .filter((ano) => mediaVies(linhas, ano, "Presidente") !== null && mediaVies(linhas, ano, CARGO_FAIXAS_P7) !== null);
+
 // ---------- P7: viés (vies, tabela vies) ----------
 
 /** A linha do tempo do viés dos votos nos seis estados para os cargos proporcionais (deputado federal e vereador). */

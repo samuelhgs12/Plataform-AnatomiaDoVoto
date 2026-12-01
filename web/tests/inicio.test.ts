@@ -3,6 +3,7 @@ import {
   curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, ultimoAnoCompleto, preencher, propagandaEmOrdem, custosRecentes, deCada100, degrauDe, escadaPatrimonio, vitoriasPorPosicao, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
   instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, propagandaDe100, indicadorXAbstencao, serieLegendaP5, barrasLegenda, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, secaoAtiva, CARGO_P5, seriesPorPorte, contrastePorte, eixoAbstencao, cartaoEleitores, paresCrescimento, quaseIgual, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
   renovacaoDaCasa, resumoAbstencao, serieAbstencaoSeis, TECLAS, tipicosDoCargo, vezesTopoBase, viesProporcionais,
+  mediaVies, faixasDoCargo, trocaDeFaixas, listaFaixas, cargosNoAno, anosCargosP7, type LinhaPartidoQ7,
   serieEleitoradoP6, tabelaCorrelacaoP6, idadeOuLugar, anosIdadeOuLugar, leituraIdadeLugar, emPontos, movimentoVies,
   type LinhaQuintoQ6, type LinhaEstadoQ6,
   type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaPosicao, type LinhaFontes, type LinhaMedianaQ8, type LinhaPermanencia, type LinhaPropaganda,
@@ -278,6 +279,45 @@ describe("P6: idade do eleitorado × viés dos municípios", () => {
     expect(movimentoVies(14, 10)).toEqual({ sentido: "esquerda", movimento: "mais para a esquerda, dentro do centro" });
     expect(movimentoVies(25, 30).sentido).toBe("direita");
     expect(movimentoVies(10, 10.2)).toEqual({ sentido: "parado", movimento: "quase igual, dentro do centro" });
+  });
+});
+
+describe("P7: as faixas e os cargos (q7_vies)", () => {
+  const l = (ano: number, cargo: string, partido: string, score: number | null, votos: number): LinhaPartidoQ7 => ({ ano, cargo, partido, score, votos });
+  const df = "Deputado federal";
+  const linhas = [
+    l(2018, df, "A", -70, 15), l(2018, df, "B", 0, 20), l(2018, df, "C", 40, 40), l(2018, df, "D", 80, 20), l(2018, df, "X", null, 5),
+    l(2026, df, "A", -70, 20), l(2026, df, "B", 0, 10), l(2026, df, "C", 40, 60), l(2026, df, "D", 80, 10),
+    l(2026, "Presidente", "A", -70, 60), l(2026, "Presidente", "C", 40, 40),
+    l(2026, "Governador", "C", 40, 1),
+  ];
+
+  it("a média pondera pelos votos e ignora os partidos sem nota", () => {
+    expect(mediaVies(linhas, 2018, df)).toBeCloseTo((-70 * 15 + 0 + 40 * 40 + 80 * 20) / 95);
+    expect(mediaVies(linhas, 2026, "Presidente")).toBeCloseTo((-70 * 60 + 40 * 40) / 100);
+    expect(mediaVies(linhas, 2022, df)).toBeNull();
+  });
+
+  it("as partes de cada faixa somam 1 com os votos sem nota", () => {
+    const [a, b] = faixasDoCargo(linhas, df);
+    expect(a.ano).toBe(2018);
+    expect(a.partes).toEqual({ e: 0.15, ce: 0, c: 0.2, cd: 0.4, d: 0.2 });
+    expect(a.semNota).toBeCloseTo(0.05);
+    expect(b.partes.cd).toBeCloseTo(0.6);
+  });
+
+  it("a troca: quem perdeu espaço (da maior queda para a menor) e quem ganhou", () => {
+    const t = trocaDeFaixas(faixasDoCargo(linhas, df))!;
+    expect(t.perderam).toEqual(["c", "d"]);
+    expect(t.ganharam).toEqual(["cd", "e"]);
+    expect(listaFaixas(t.perderam)).toBe("o centro e a direita");
+    expect(trocaDeFaixas(faixasDoCargo(linhas, df).slice(0, 1))).toBeNull();
+  });
+
+  it("os cargos de um ano na ordem fixa, na escala de −100 a +100, e os anos com presidente e deputado", () => {
+    expect(cargosNoAno(linhas, 2026).map((c) => c.cargo)).toEqual(["Presidente", "Governador", "Deputado federal"]);
+    expect(cargosNoAno(linhas, 2026)[1].posicao).toBeCloseTo(0.7);
+    expect(anosCargosP7(linhas)).toEqual([2026]);
   });
 });
 

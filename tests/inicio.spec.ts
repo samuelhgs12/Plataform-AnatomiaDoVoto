@@ -54,3 +54,20 @@ test('seção 6: as pílulas de ano trocam os dois gráficos e a frase de compar
   // a manchete é da série inteira e não muda com o ano
   expect(await secao.locator('.vt-manchete').innerText()).toBe(manchete);
 });
+
+test('seção 7: as pílulas de ano trocam a régua dos cargos e a frase, e as barras ficam', async ({ page }) => {
+  await page.goto('/#p7', { waitUntil: 'networkidle' });
+  const secao = page.locator('#p7');
+  const manchete = await secao.locator('.vt-manchete').innerText();
+  await expect(page.locator('.indice-teclas a[aria-current="true"]')).toHaveAttribute('href', '#p7', { timeout: 20_000 });
+  await expect(secao.getByRole('img', { name: /Viés médio dos votos por cargo, seis estados, 2026/ })).toBeVisible();
+  const frase = await secao.locator('.abas-painel:visible .il-comparacao').innerText();
+  await secao.locator('.faixa label', { hasText: '2022' }).click();
+  await expect(secao.getByRole('radio', { name: '2022' })).toBeChecked();
+  await expect(secao.getByRole('img', { name: /Viés médio dos votos por cargo, seis estados, 2022/ })).toBeVisible();
+  await expect(secao.getByRole('img', { name: /Viés médio dos votos por cargo, seis estados, 2026/ })).toBeHidden();
+  expect(await secao.locator('.abas-painel:visible .il-comparacao').innerText()).not.toBe(frase);
+  // as barras das faixas e a manchete são da série inteira
+  await expect(secao.getByRole('img', { name: /Parte dos votos para deputado federal/ })).toBeVisible();
+  expect(await secao.locator('.vt-manchete').innerText()).toBe(manchete);
+});

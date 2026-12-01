@@ -391,7 +391,7 @@ def test_candidatura_inexistente(client):
 
 
 def test_analises_listadas_a_partir_dos_arquivos_sql(client):
-    assert client.get("/api/analises").json() == ["cadeiras", "dinheiro", "legislativo", "municipios", "q1", "q10", "q2", "q3_abstencao_porte", "q4", "q5", "q5_legenda", "q6_idade_vies", "q8", "q9", "vies"]
+    assert client.get("/api/analises").json() == ["cadeiras", "dinheiro", "legislativo", "municipios", "q1", "q10", "q2", "q3_abstencao_porte", "q4", "q5", "q5_legenda", "q6_idade_vies", "q7_vies", "q8", "q9", "vies"]
 
 
 def test_analise_devolve_cada_copy_como_tabela(client):
@@ -445,6 +445,19 @@ def test_q6_idade_e_vies_por_quinto_e_por_estado(client):
     (todos, mg, rj) = dados["correlacao"]["linhas"]
     assert todos[:3] == [2022, None, 2] and todos[3] == pytest.approx(-1)
     assert (mg[1], mg[3], rj[1], rj[3]) == ("MG", None, "RJ", None)
+
+
+def test_q7_votos_por_partido_e_cargo_com_a_nota(client):
+    dados = client.get("/api/analises/q7_vies").json()
+    assert set(dados) == {"partidos"}
+    assert dados["partidos"]["colunas"] == ["ano", "cargo", "partido", "score", "votos"]
+    linhas = [[l[0], l[1], l[2], float(l[3]), l[4]] for l in dados["partidos"]["linhas"]]
+    # deputado federal em 2022 por partido (nominais + legenda, sem o estadual nem o vereador); presidente em 2026 pelos
+    # votos do candidato no 1º turno, que contam para o partido dele (PL)
+    assert linhas == [
+        [2022, "Deputado federal", "PSD", 29.59, 900], [2022, "Deputado federal", "PT", -69.11, 700],
+        [2022, "Deputado federal", "PL", 49.34, 50], [2026, "Presidente", "PL", 50.0, 1000],
+    ]
 
 
 def test_q4_instrucao_dos_eleitos_e_da_populacao(client):

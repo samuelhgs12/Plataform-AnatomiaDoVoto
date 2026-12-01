@@ -398,21 +398,9 @@
 .bp-p i { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--muted); }
 
 /* ---------- P7: régua do viés ---------- */
-.regua-vies { display: grid; gap: 18px; }
-.rv-cabeca, .rv-linha { display: grid; grid-template-columns: 4.5em 1fr; gap: 12px; align-items: center; }
-.rv-cabeca > div { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-size: 13.5px; font-weight: 600; }
-.rv-cabeca small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
-.rv-grupo { display: grid; gap: 6px; }
-.rv-cargo { margin: 0 0 2px; font-weight: 600; }
-.rv-ano { font-size: 14px; color: var(--muted); }
-.rv-trilho { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); height: 34px; border-radius: 6px; overflow: visible; }
 .rv-faixa:nth-child(odd) { background: var(--panel); } .rv-faixa:nth-child(even) { background: var(--panel2); }
 .rv-faixa:first-child { border-radius: 6px 0 0 6px; } .rv-faixa:nth-child(5) { border-radius: 0 6px 6px 0; }
 .rv-zero { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--muted); }
-.rv-trilho { container-type: inline-size; }
-.rv-ponto { position: absolute; top: 50%; left: 0; display: flex; align-items: center; transform: translate(calc(var(--x) * 100cqw - 7px), -50%); }
-.rv-ponto::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 3px var(--bg); }
-.rv-ponto b { margin-left: 10px; font-size: 14px; }
 
 /* ---------- fecho ---------- */
 .fecho { display: grid; justify-items: center; text-align: center; gap: 14px; padding: var(--sec-espaco) 16px calc(var(--sec-espaco) * 0.7); }
@@ -514,8 +502,6 @@
   .js [data-revelar]:not([data-in]) .cadeira { opacity: 0; }
   .js .bp-linha i { transition: transform 900ms var(--ease-expo); transition-delay: calc(var(--i) * 90ms + 150ms); }
   .js [data-revelar]:not([data-in]) .bp-linha i { transform: scaleX(0); }
-  .js .rv-ponto { transition: transform 1100ms var(--ease-expo), opacity 300ms ease; transition-delay: calc(var(--i) * 120ms + 200ms); }
-  .js [data-revelar]:not([data-in]) .rv-ponto { transform: translate(calc(50cqw - 7px), -50%); opacity: 0; }
   .js .desenha.tracejado, .js .lt-pat-topo-sem .lt-traco { transition: opacity 800ms ease 900ms; }
   .js [data-revelar]:not([data-in]) :is(.desenha.tracejado, .lt-pat-topo-sem .lt-traco) { stroke-dashoffset: 0; opacity: 0; }
 
@@ -780,7 +766,7 @@
 .pv-trilho { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); height: 30px; container-type: inline-size; }
 .pv-ponto { position: absolute; top: 50%; left: 0; display: flex; align-items: center; transform: translate(calc(var(--x) * 100cqw - 6px), -50%); }
 .pv-ponto::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 3px var(--bg); }
-.pv-ponto b { margin-left: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.pv-ponto b { margin-left: 8px; font-size: 14px; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px var(--panel), 0 0 3px var(--panel), 0 0 2px var(--panel); }  /* o halo some com a linha do zero atrás do número */
 /* o colchete do menor ao maior ponto, com a distância escrita embaixo */
 .pv-escala { position: relative; height: 36px; }
 .pv-colchete {
@@ -801,4 +787,36 @@
 @media (prefers-reduced-motion: no-preference) {
   .js .pv-ponto { transition: transform 1100ms var(--ease-expo), opacity 300ms ease; transition-delay: calc(var(--i) * 100ms + 200ms); }
   .js [data-revelar]:not([data-in]) .pv-ponto { transform: translate(calc(50cqw - 6px), -50%); opacity: 0; }
+}
+
+/* ---------- P7: as faixas de deputado federal e os cargos ---------- */
+/* o número dentro de cada trecho: claro sobre as cores escuras, escuro sobre as claras (contraste ≥ 4,5 nos dois temas) */
+.barras-faixas { --bf-claro: #fff; --bf-escuro: var(--marinho-900); }
+.barras-faixas .v-e { --bf-cor: var(--vi-e); --bf-txt: var(--bf-claro); }
+.barras-faixas .v-ce { --bf-cor: var(--vi-ce); --bf-txt: var(--bf-escuro); }
+.barras-faixas .v-c { --bf-cor: var(--vi-c); --bf-txt: var(--bf-claro); }
+.barras-faixas .v-cd { --bf-cor: var(--vi-cd); --bf-txt: var(--bf-escuro); }
+.barras-faixas .v-d { --bf-cor: var(--vi-d); --bf-txt: var(--bf-claro); }
+:root[data-theme="dark"] .barras-faixas :is(.v-e, .v-d) { --bf-txt: var(--bf-escuro); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .barras-faixas :is(.v-e, .v-d) { --bf-txt: var(--bf-escuro); } }
+.barras-faixas svg { display: block; width: 100%; height: auto; overflow: visible; }
+.bf-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 0 0 16px; padding: 0 0 0 calc(58 / 700 * 100%); font-size: 13.5px; }
+.bf-legenda li { display: inline-flex; align-items: center; gap: 7px; }
+.bf-cor { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--bf-cor); }
+.bf-trecho rect { fill: var(--bf-cor); }
+.bf-trecho text { fill: var(--bf-txt); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bf-ligacoes path { fill: var(--bf-cor); opacity: 0.2; }
+.bf-trecho text.estreito { font-size: 12.5px; letter-spacing: -0.02em; }
+.bf-rotulo-ano { fill: var(--fg); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bf-nota { margin-top: 12px; font-size: 14px; color: var(--muted); }
+/* a segunda faixa: o gráfico dos cargos e, ao lado, a frase do ano e a ressalva */
+.cargos-ano { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(32px, 5vw, 88px); align-items: center; }
+.cargos-ano figure { margin: 0; }
+.cargos-ano figcaption { margin: 0 0 16px; font-size: 14.5px; color: var(--muted); }
+.cargos-texto .il-comparacao { margin-top: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .js .bf-barra { transition: clip-path 1000ms var(--ease-expo); transition-delay: calc(var(--i) * 140ms + 150ms); clip-path: inset(-2px -2px -2px -2px); }
+  .js [data-revelar]:not([data-in]) .bf-barra { clip-path: inset(-2px 100% -2px -2px); }
+  .js .bf-ligacoes { transition: opacity 600ms ease 700ms; }
+  .js [data-revelar]:not([data-in]) .bf-ligacoes { opacity: 0; }
 }

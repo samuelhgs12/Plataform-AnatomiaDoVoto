@@ -7,7 +7,7 @@ import { IndiceTeclas } from "@/components/inicio/IndiceTeclas";
 import { Abas } from "@/components/inicio/Abas";
 import {
   BarrasPares, ColunasTaxa, type ColunaEscada, CurvaCarreira, DoisPaineis, Escada, GradeTipos, BarrasExemplo, BarrasProporcao, LinhasPorte, LegendaFormas, LinhaTempo,
-  ReguaVies, PontosVies, TendenciaEstreantes,
+  BarrasFaixas, PontosVies, TendenciaEstreantes,
 } from "@/components/inicio/Graficos";
 import { lerAnalise } from "@/lib/api";
 import { comoObjetos, lerEstatico } from "@/lib/data";
@@ -17,16 +17,16 @@ import { CAIXA_UF } from "@/lib/brasil-municipios";
 import { NOME_UF } from "@/lib/financiamento";
 import { hrefMapaDinheiro } from "@/lib/dinheiro";
 import { ESCOPO, ANOS_ELEICAO, METODOLOGIA, type IdMetodologia } from "@/lib/metodologia";
-import { ANOS_LEGISLATIVO, semResultado, UFS_PROJETO, type LinhaCadeira, type LinhaSemResultado } from "@/lib/legislativo";
+import { ANOS_LEGISLATIVO, FAIXAS_VIES, semResultado, UFS_PROJETO, type LinhaCadeira, type LinhaSemResultado } from "@/lib/legislativo";
 import type { LinhaEleitosInstrucao, LinhaPopulacaoInstrucao } from "@/lib/instrucao";
-import type { LinhaVies } from "@/lib/vies";
 import { brl, brlCentavos, compacto, inteiro, pct, reais } from "@/lib/format";
 import type { LinhaResumo } from "@/lib/territorio";
 import {
   cartaoEleitores, contrastePorte, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, serieLegendaP5, CARGO_P5, curvaCarreira, deCada100, eixoAbstencao, paresCrescimento, quaseIgual, seriesPorPorte, degrauDe, escadaPatrimonio, faltando, fmtScore, instrucaoComparada,
+  faixasDoCargo, trocaDeFaixas, listaFaixas, cargosNoAno, anosCargosP7, CARGO_FAIXAS_P7, FAIXA_COM_ARTIGO, type LinhaPartidoQ7,
   serieEleitoradoP6, idadeOuLugar, anosIdadeOuLugar, leituraIdadeLugar, emPontos, movimentoVies, type LinhaEleitoradoQ6, type LinhaQuintoQ6, type LinhaEstadoQ6,
   maiorForaDoTopo, ORDEM_SECOES, pontoEm, preencher, propagandaDe100, propagandaEmOrdem, PROPAGANDA_NA_FRASE, quintosDoAno, contrastePortes, custoPorEstado, custoPorPorte,
-  estreantesPorAno, resumoAbstencao, sempreCaindo, serieAbstencaoSeis, sucessoPorFaixa, TECLAS, ultimoAnoCompleto, viesProporcionais,
+  estreantesPorAno, resumoAbstencao, sempreCaindo, serieAbstencaoSeis, sucessoPorFaixa, TECLAS, ultimoAnoCompleto,
   vitoriasPorPosicao,
   type CustoPorte, type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaPermanencia, type LinhaPosicao,
   type LinhaEleitoresAdultos, type LinhaExclusaoLeg, type LinhaPartidoLeg, type LinhaSerieLeg, type LinhaExemploEleitores, type LinhaPorte, type LinhaPropaganda, type LinhaSucessoQ8, type Trecho,
@@ -133,7 +133,7 @@ function Secao({ id, titulo, fonte, variante = "secao--esq", recortes, controle,
 }
 
 export default async function Inicio() {
-  const [dados, q1, q2, q8, q9, q5, leg, q10, q4, q6, vies, mun, q3] = await Promise.all([
+  const [dados, q1, q2, q8, q9, q5, leg, q10, q4, q6, q7, mun, q3] = await Promise.all([
     lerEstatico("mapa"),
     lerAnalise("q1", ["custo"]),
     lerAnalise("q2", ["pat_decis", "pat_posicoes"]),
@@ -144,7 +144,7 @@ export default async function Inicio() {
     lerAnalise("q10", ["permanencia"]),
     lerAnalise("q4", ["eleitos", "populacao"]),
     lerAnalise("q6_idade_vies", ["eleitorado", "quintos", "estados"]),
-    lerAnalise("vies", ["vies"]),   // uma tabela por pedido: cada resposta fica abaixo de 2 MB (cache do Next)
+    lerAnalise("q7_vies", ["partidos"]),
     lerAnalise("municipios", ["resumo"]),   // P1: o custo de prefeito e vereador por porte da cidade
     lerAnalise("q3_abstencao_porte", ["porte", "eleitores", "exemplo"]),
   ]);
@@ -449,10 +449,73 @@ export default async function Inicio() {
   const anoInst = eleitosInst.length ? Math.max(...eleitosInst.map((l) => l.ano)) : null;
   const instrucao = anoInst !== null ? instrucaoComparada(eleitosInst, comoObjetos<LinhaPopulacaoInstrucao>(q4?.populacao), anoInst) : null;
 
-  // ---------- P7: viés ----------
-  const seriesVies = viesProporcionais(comoObjetos<LinhaVies>(vies?.vies));
-  const viesFed = seriesVies.find((s) => s.chave === "dep-federal");
-  const vies0 = viesFed?.pontos[0], viesN = viesFed?.pontos[viesFed.pontos.length - 1];
+  // ---------- P7: para que lado pendem os votos (q7_vies): as faixas de deputado federal e a régua dos cargos ----------
+  const partidosP7 = comoObjetos<LinhaPartidoQ7>(q7?.partidos);
+  const faixasP7 = faixasDoCargo(partidosP7, CARGO_FAIXAS_P7);
+  const f0 = faixasP7[0], fN = faixasP7.at(-1);
+  // a média de deputado federal, a mesma nas seções 6 e 7
+  const vies0 = f0 && { ano: f0.ano, score: f0.media }, viesN = fN && { ano: fN.ano, score: fN.media };
+  const trocaP7 = trocaDeFaixas(faixasP7);
+  const textoP7 = (chave: string, valores: Record<string, string | number | null | undefined> = {}) => preencher(METODOLOGIA.p7.cartao?.[chave] ?? "", valores);
+  const anosCargos = anosCargosP7(partidosP7);
+  const mancheteP7 = trocaP7
+    ? manchete("p7", trocaP7.ganharam.length > 1 ? "padrao" : "uma-ganhou", {
+      anoAntes: trocaP7.antes.ano, perderam: listaFaixas(trocaP7.perderam), verbo: trocaP7.perderam.length > 1 ? "perderam" : "perdeu",
+      maior: FAIXA_COM_ARTIGO[trocaP7.ganharam[0]], maiorAntes: deCada100(trocaP7.antes.partes[trocaP7.ganharam[0]]), maiorDepois: deCada100(trocaP7.depois.partes[trocaP7.ganharam[0]]),
+      segunda: trocaP7.ganharam[1] && FAIXA_COM_ARTIGO[trocaP7.ganharam[1]],
+      segundaAntes: trocaP7.ganharam[1] && deCada100(trocaP7.antes.partes[trocaP7.ganharam[1]]), segundaDepois: trocaP7.ganharam[1] && deCada100(trocaP7.depois.partes[trocaP7.ganharam[1]]),
+    })
+    : f0 && fN && manchete("p7", "media", { antes: fmtScore(f0.media), anoAntes: f0.ano, depois: fmtScore(fN.media), ano: fN.ano });
+  const recP7: Recorte | null = f0 && fN && faixasP7.length > 1 && mancheteP7 ? {
+    rotulo: "Viés",
+    manchete: mancheteP7,
+    contexto: <Trechos t={textoP7(trocaP7?.perderam.includes("c") ? "contexto-centro" : "contexto", { antes: fmtScore(f0.media), depois: fmtScore(fN.media) })} />,
+    grafico: (
+      <figure className="grafico">
+        <BarrasFaixas
+          anos={faixasP7} formato={pct0}
+          descricao={`${textoP7("legenda")?.map((t) => t.texto).join("")}, nos seis estados: ${faixasP7.map((a) => `${a.ano}, ${FAIXAS_VIES.map((f) => `${f.rotulo.toLowerCase()} ${pct0(a.partes[f.id])}`).join(", ")}`).join("; ")}.`}
+        />
+        <figcaption className="bf-nota"><Trechos t={textoP7("legenda")} /></figcaption>
+      </figure>
+    ),
+    extra: anosCargos.length > 0 ? (
+      <div className="faixa faixa--inteira">
+        <section aria-labelledby="h-cargos-p7">
+          <h3 id="h-cargos-p7"><Trechos t={textoP7("cargos")} /></h3>
+          <Abas
+            nome="anos-p7" legenda="Eleição" inicial={anosCargos.length - 1}
+            itens={anosCargos.map((ano) => {
+              const cargos = cargosNoAno(partidosP7, ano);
+              const pres = cargos.find((c) => c.cargo === "Presidente")!, dep = cargos.find((c) => c.cargo === CARGO_FAIXAS_P7)!;
+              const distancia = emPontos(Math.round(Math.abs(dep.vies - pres.vies)));
+              return {
+                rotulo: String(ano),
+                conteudo: (
+                  <div className="cargos-ano">
+                    <figure className="grafico">
+                      <figcaption><span><Trechos t={textoP7("cargos-sub")} /></span></figcaption>
+                      <PontosVies
+                        cabeca={textoP7("cargos-cabeca")?.map((t) => t.texto).join("") ?? ""} formato={fmtScore}
+                        amplitude={{ de: Math.min(pres.posicao, dep.posicao), ate: Math.max(pres.posicao, dep.posicao), texto: distancia }}
+                        linhas={cargos.map((c) => ({ chave: c.cargo, rotulo: c.cargo, vies: c.vies, posicao: c.posicao }))}
+                        descricao={`Viés médio dos votos por cargo, seis estados, ${ano}, de −100 a +100: ${cargos.map((c) => `${c.cargo}, ${fmtScore(c.vies)}`).join("; ")}. Entre presidente e deputado federal: ${distancia}.`}
+                      />
+                    </figure>
+                    <div className="cargos-texto">
+                      <p className="il-comparacao"><Trechos t={textoP7("comparacao", { ano, pres: fmtScore(pres.vies), dep: fmtScore(dep.vies), distancia })} /></p>
+                      <p className="il-ressalva"><Trechos t={textoP7("ressalva")} /></p>
+                    </div>
+                  </div>
+                ),
+              };
+            })}
+          />
+        </section>
+      </div>
+    ) : undefined,
+    acao: { rotulo: "Ver o viés no mapa", href: `/mapa?ver=vies&ano=${fN.ano}#mapa` },
+  } : null;
 
   // ---------- P6: o eleitorado envelheceu, e o voto? (q6_idade_vies; o contexto usa o mesmo viés da P7) ----------
   const idades = serieEleitoradoP6(comoObjetos<LinhaEleitoradoQ6>(q6?.eleitorado));
@@ -640,19 +703,8 @@ export default async function Inicio() {
     ),
     p7: (
       <Secao
-        id="p7" fonte="TSE · pesquisa BLS" titulo="Para que lado pendem os votos?" variante="secao--larga"
-        acao={{ rotulo: "Ver o viés no mapa", href: "/mapa?ver=vies#mapa" }}
-        recortes={[vies0 && viesN && seriesVies.length > 0 && {
-          rotulo: "Viés",
-          manchete: manchete("p7", "padrao", { antes: fmtScore(vies0.score), anoAntes: vies0.ano, depois: fmtScore(viesN.score), ano: viesN.ano }),
-          grafico: (
-            <figure className="grafico">
-              <ReguaVies series={seriesVies} formato={fmtScore}
-                descricao={`Viés dos votos nos seis estados, de −100 a +100. ${seriesVies.map((s) => `${s.cargo}: ${s.pontos.map((p) => `${p.ano}, ${fmtScore(p.score)}`).join("; ")}`).join(". ")}.`} />
-            </figure>
-          ),
-          acao: { rotulo: "Ver o viés no mapa", href: `/mapa?ver=vies&ano=${viesN.ano}#mapa` },
-        }]}
+        id="p7" fonte={f0 && fN ? `TSE e pesquisa BLS · ${f0.ano}–${fN.ano}` : "TSE e pesquisa BLS"} titulo="Para que lado pendem os votos?"
+        acao={{ rotulo: "Ver o viés no mapa", href: "/mapa?ver=vies#mapa" }} recortes={[recP7]}
       />
     ),
   };

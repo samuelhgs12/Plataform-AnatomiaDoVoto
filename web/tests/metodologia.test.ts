@@ -40,7 +40,7 @@ describe("METODOLOGIA", () => {
 
   it("toda análise de api/app/analises usada pelas páginas aparece em alguma metodologia", () => {
     const citadas = new Set(todas.flatMap((m) => m.sql));
-    for (const q of ["q1", "q2", "q3_abstencao_porte", "q4", "q5", "q5_legenda", "q6_idade_vies", "q8", "q9", "q10", "municipios"]) expect(citadas).toContain(`api/app/analises/${q}.sql`);
+    for (const q of ["q1", "q2", "q3_abstencao_porte", "q4", "q5", "q5_legenda", "q6_idade_vies", "q7_vies", "q8", "q9", "q10", "municipios"]) expect(citadas).toContain(`api/app/analises/${q}.sql`);
   });
 
   it("o primeiro link de cada pergunta respondida leva à resposta", () => {
