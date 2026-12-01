@@ -20,6 +20,15 @@ export const CARGOS_MUNICIPAIS = ["Vereador", "Prefeito"];
 export const CARGOS_GERAIS = ["Deputado federal", "Deputado estadual", "Senador", "Governador"];
 export const ehMunicipal = (ano: number) => ano % 4 === 0;
 export const cargosDoAno = (ano: number) => (ehMunicipal(ano) ? CARGOS_MUNICIPAIS : CARGOS_GERAIS);
+/**
+ * O cargo de campanha nacional: a prestação de contas é do país inteiro (UF 'BR'), sem divisão por estado. Entra só na
+ * pergunta 9 (propaganda), que tem os números nacionais (q9 e as peças); as outras perguntas pintam e contam por estado.
+ */
+export const CARGO_NACIONAL = "Presidente";
+export const ehNacional = (cargo: string) => cargo === CARGO_NACIONAL;
+/** Os cargos que a pergunta oferece no ano: os do ano e, na pergunta 9 das eleições gerais, também o presidente (por último). */
+export const cargosDoPintar = (ano: number, pintar?: string) =>
+  (pintar === "propaganda" && !ehMunicipal(ano) ? [...CARGOS_GERAIS, CARGO_NACIONAL] : cargosDoAno(ano));
 /** Cargos com poucos candidatos por disputa: a P2 vira "quem mais gastou venceu?". */
 export const ehMajoritario = (cargo: string) => ["Prefeito", "Governador", "Senador", "Presidente"].includes(cargo);
 
@@ -116,7 +125,7 @@ export function escolhaMapaDinheiro(sp: SP): EscolhaMapaDinheiro {
   const anos = anosDoPintar(pintar);
   const pedido = Number(um(sp.ano));
   const ano = anos.includes(pedido) ? pedido : anos[anos.length - 1];
-  const cargos = cargosDoAno(ano);
+  const cargos = cargosDoPintar(ano, pintar);
   const porte = ehMunicipal(ano) && pintar !== "voto" ? PORTES.find((p) => p.chave === um(sp.porte))?.chave : undefined;
   return { ano, cargo: cargos.find((c) => c === um(sp.cargo)) ?? cargos[0], porte, pintar, semCargo: pintar === "voto" && um(sp.semcargo) === "1", lista: listaDe(sp.lista) };
 }
@@ -138,10 +147,13 @@ export function hrefMapaDinheiro(
   const ano = anos.includes(Number(n.ano)) ? Number(n.ano) : anos[anos.length - 1];
   const p = new URLSearchParams({ ver: "dinheiro" });
   if (ano !== anos[anos.length - 1]) p.set("ano", String(ano));
-  const cargos = cargosDoAno(ano);
-  if (n.cargo && cargos.includes(String(n.cargo)) && n.cargo !== cargos[0]) p.set("cargo", String(n.cargo));
-  if (n.uf) p.set("uf", String(n.uf));
-  if (n.uf && n.mun && ehMunicipal(ano)) p.set("mun", String(n.mun));
+  const cargos = cargosDoPintar(ano, n.pintar ? String(n.pintar) : undefined);
+  const cargoValido = !!n.cargo && cargos.includes(String(n.cargo));
+  if (cargoValido && n.cargo !== cargos[0]) p.set("cargo", String(n.cargo));
+  // o cargo nacional não tem estado nem cidade: o link fica no país inteiro
+  const nacional = cargoValido && ehNacional(String(n.cargo));
+  if (n.uf && !nacional) p.set("uf", String(n.uf));
+  if (n.uf && !nacional && n.mun && ehMunicipal(ano)) p.set("mun", String(n.mun));
   if (n.porte && ehMunicipal(ano) && n.pintar !== "voto") p.set("porte", String(n.porte));
   if (n.pintar && n.pintar !== "vaga" && PINTAR.some((x) => x.chave === n.pintar)) p.set("pintar", String(n.pintar));
   if (n.pintar === "voto" && n.semCargo) p.set("semcargo", "1");
@@ -748,6 +760,21 @@ export function parteDaPropaganda(grupos: { grupo: string; valor: number }[]): {
   const total = grupos.reduce((a, g) => a + g.valor, 0);
   if (total <= 0) return null;
   const valor = grupos.filter((g) => ["propaganda_fisica", "propaganda_digital", "propaganda_audiovisual"].includes(g.grupo)).reduce((a, g) => a + g.valor, 0);
+  return { valor, total, parte: valor / total };
+}
+
+/**
+ * A mesma conta de parteDaPropaganda para o cargo nacional, que a tabela despesas (seis estados) não tem: as linhas
+ * nacionais (uf nulo) da tabela geral da q9, com o total de despesas das campanhas que contrataram propaganda.
+ */
+export function parteDaPropagandaNacional(
+  linhas: { ano: number; cargo: string; uf: string | null; grupo: string; soma_centavos: number; despesas_centavos: number }[],
+  ano: number, cargo: string,
+): { valor: number; total: number; parte: number } | null {
+  const sel = linhas.filter((l) => l.ano === ano && l.cargo === cargo && l.uf == null);
+  const total = sel.length ? Number(sel[0].despesas_centavos) / 100 : 0;
+  if (!(total > 0)) return null;
+  const valor = sel.filter((l) => ["propaganda_fisica", "propaganda_digital", "propaganda_audiovisual"].includes(l.grupo)).reduce((a, l) => a + Number(l.soma_centavos), 0) / 100;
   return { valor, total, parte: valor / total };
 }
 

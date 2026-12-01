@@ -6,16 +6,19 @@ import { BotaoBusca } from "@/components/inicio/BotaoBusca";
 import { IndiceTeclas } from "@/components/inicio/IndiceTeclas";
 import { Abas } from "@/components/inicio/Abas";
 import {
-  BarrasPares, ColunasTaxa, type ColunaEscada, CurvaCarreira, DoisPaineis, Escada, GradeTipos, BarrasExemplo, BarrasProporcao, LinhasPorte, LegendaFormas, LinhaTempo,
-  BarrasFaixas, PontosVies, TendenciaEstreantes,
+  BarrasPares, type ColunaEscada, CurvaCarreira, DoisPaineis, Escada, BarrasExemplo, BarrasProporcao, LinhasPorte, LegendaFormas, LinhaTempo,
+  BarrasFaixas, BarrasPropaganda, InclinacaoPropaganda, PontosVies, TendenciaEstreantes,
 } from "@/components/inicio/Graficos";
-import { lerAnalise } from "@/lib/api";
+import { apiGetOpcional, lerAnalise } from "@/lib/api";
+import { LIMIAR_GRUPO_PEQUENO } from "@/lib/propaganda";
 import { comoObjetos, lerEstatico } from "@/lib/data";
 import type { LinhaMunicipio, LinhaParticipacao } from "@/lib/abstencao";
 import { ESTADOS_MAPA, MAPA_ALTURA, MAPA_LARGURA } from "@/lib/brasil-uf";
 import { CAIXA_UF } from "@/lib/brasil-municipios";
+import { CandidatosEleitos } from "@/components/CandidatosEleitos";
+import { entradaDoTopo, ligacaoP8 } from "@/lib/financiamento";
 import { NOME_UF } from "@/lib/financiamento";
-import { hrefMapaDinheiro } from "@/lib/dinheiro";
+import { caminhoPecas, hrefMapaDinheiro } from "@/lib/dinheiro";
 import { ESCOPO, ANOS_ELEICAO, METODOLOGIA, type IdMetodologia } from "@/lib/metodologia";
 import { ANOS_LEGISLATIVO, FAIXAS_VIES, semResultado, UFS_PROJETO, type LinhaCadeira, type LinhaSemResultado } from "@/lib/legislativo";
 import type { LinhaEleitosInstrucao, LinhaPopulacaoInstrucao } from "@/lib/instrucao";
@@ -25,7 +28,9 @@ import {
   cartaoEleitores, contrastePorte, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, serieLegendaP5, CARGO_P5, curvaCarreira, deCada100, eixoAbstencao, paresCrescimento, quaseIgual, seriesPorPorte, degrauDe, escadaPatrimonio, faltando, fmtScore, instrucaoComparada,
   faixasDoCargo, trocaDeFaixas, listaFaixas, cargosNoAno, anosCargosP7, CARGO_FAIXAS_P7, FAIXA_COM_ARTIGO, type LinhaPartidoQ7,
   serieEleitoradoP6, idadeOuLugar, anosIdadeOuLugar, leituraIdadeLugar, emPontos, movimentoVies, type LinhaEleitoradoQ6, type LinhaQuintoQ6, type LinhaEstadoQ6,
-  maiorForaDoTopo, ORDEM_SECOES, pontoEm, preencher, propagandaDe100, propagandaEmOrdem, PROPAGANDA_NA_FRASE, quintosDoAno, contrastePortes, custoPorEstado, custoPorPorte,
+  ORDEM_SECOES, pontoEm, preencher, quintosDoAno, contrastePortes, custoPorEstado, custoPorPorte,
+  ANO_IMPULSIONAMENTO, CARGO_CONTRASTE_P9, inclinacaoPropaganda, lerPecas, mancheteP9, propagandaDoCargo, ROTULO_PROPAGANDA, segmentosBarra, serieDoCargo,
+  textosSerieP9, tipicaDoCargo, TIPOS_PROPAGANDA, type LinhaTipicaPropaganda, type TipoPropaganda,
   estreantesPorAno, resumoAbstencao, sempreCaindo, serieAbstencaoSeis, sucessoPorFaixa, TECLAS, ultimoAnoCompleto,
   vitoriasPorPosicao,
   type CustoPorte, type IdSecao, type LinhaCusto, type LinhaDecil, type LinhaPermanencia, type LinhaPosicao,
@@ -138,7 +143,7 @@ export default async function Inicio() {
     lerAnalise("q1", ["custo"]),
     lerAnalise("q2", ["pat_decis", "pat_posicoes"]),
     lerAnalise("q8", ["sucesso"]),
-    lerAnalise("q9", ["geral"]),
+    lerAnalise("q9", ["geral", "referencia"]),
     lerAnalise("q5_legenda", ["serie", "partidos", "exclusoes"]),
     lerAnalise("legislativo", ["cadeiras", "sem_resultado"]),
     lerAnalise("q10", ["permanencia"]),
@@ -312,49 +317,77 @@ export default async function Inicio() {
   const anoSucCompleto = ultimoAnoCompleto(depFed, UFS_PROJETO);
   const recsPublico = anosSuc.map((ano) => {
     const faixas = sucessoPorFaixa(sucesso, ano, "Deputado federal");
-    const topo = faixas.find((f) => f.faixa === 4), fora = maiorForaDoTopo(faixas);
+    const lig = ligacaoP8(faixas);
+    if (!lig) return null;
     const sem = faltando(UFS_PROJETO, depFed.filter((l) => l.ano === ano).map((l) => ({ uf: l.uf ?? "" })));
-    const n1 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     return {
       rotulo: String(ano),
-      manchete: manchete("p8", "padrao", { ano, topo: topo && n1(topo.taxa * 100), fora: fora !== null ? n1(fora * 100) : null }),   // uma casa, como o gráfico
+      // os 25% que mais receberam (entre quem recebeu) como parte de todos os candidatos, e quantos dos eleitos vieram deles
+      manchete: manchete("p8", "padrao", { ano, parte: Math.round((lig.candidatosTopo / lig.candidatos) * 100), topo: lig.eleitosTopo, eleitos: lig.eleitos }),
       grafico: (
-        <figure className="grafico">
-          <ColunasTaxa
-            itens={faixas.map((f) => ({
-              chave: String(f.faixa), taxa: f.taxa, destaque: f.faixa === 4, tracejado: f.faixa === 0,
-              rotulo: f.faixa === 0 ? "não recebeu" : f.faixa === 4 ? "o quarto que mais recebeu" : `${f.faixa}º quarto`,
-            }))}
-            eixo={["recebeu menos", "recebeu mais"]}
-            descricao={`Deputado federal, ${ano}: eleitos em cada 100 candidatos, por quanto dinheiro público receberam. ${faixas.map((f) => `${f.faixa === 0 ? "Não recebeu" : `${f.faixa}º quarto`}: ${n1(f.taxa * 100)}`).join("; ")}.`}
-          />
-          <figcaption className="nota">Eleitos em cada 100 candidatos do grupo.</figcaption>
-        </figure>
+        <CandidatosEleitos
+          l={lig} entrada={entradaDoTopo(sucesso, { ano, cargo: "Deputado federal" })}
+          regua={METODOLOGIA.p8.cartao?.regua}
+          descricao={`Deputado federal, ${ano}, ${sem.length ? `${UFS_PROJETO.length - sem.length} estados` : "seis estados"}: dos ${inteiro(lig.candidatos)} candidatos, ${inteiro(lig.candidatosTopo)} estavam entre os 25% que mais receberam dinheiro público; dos ${inteiro(lig.eleitos)} eleitos, ${inteiro(lig.eleitosTopo)}. ${lig.nota}.`}
+        />
       ),
       acao: { rotulo: "Ver o dinheiro público no mapa", href: hrefMapaDinheiro({ ano, cargo: "Deputado federal", pintar: "publico" }) },
       ressalva: sem.length ? `Sem prestação de contas de ${ano} na base: ${nomes(sem)}. A conta usa os outros ${UFS_PROJETO.length - sem.length} estados.` : undefined,
     };
   });
 
-  // ---------- P9: propaganda (um controle: o cargo; cada um no último ano com os seis estados) ----------
+  // ---------- P9: propaganda (sem controle: os quatro cargos lado a lado, cada um no último ano com os seis estados) ----------
+  // A manchete compara os cargos pelas peças (/api/dinheiro/pecas, as mesmas do mapa); sem elas, pelos tipos. A segunda
+  // faixa segue o cargo de contraste (presidente) eleição a eleição, com a campanha típica (tabela referencia) ao lado.
   const geral = comoObjetos<LinhaPropaganda>(q9?.geral);
-  const recsProp = (["Vereador", "Prefeito", "Deputado federal", "Presidente"] as const).map((cargo) => {
+  const propCargos = (["Vereador", "Prefeito", "Deputado federal", CARGO_CONTRASTE_P9] as const).flatMap((cargo) => {
     const ano = ultimoAnoCompleto(geral, UFS_PROJETO, cargo);
-    const partes = ano !== null ? propagandaDe100(geral, ano, cargo) : null;
-    if (ano === null || !partes) return null;
-    // o destaque vai para o tipo que levou mais (internet, para presidente; impresso e de rua, para vereador)
-    const [a, b, c] = propagandaEmOrdem(partes);
-    return {
-      rotulo: `${cargo} ${ano}`,
-      manchete: manchete("p9", "padrao", { cargo: cargo.toLowerCase(), ano, v1: a?.de100, t1: a && PROPAGANDA_NA_FRASE[a.tipo], v2: b?.de100, t2: b && PROPAGANDA_NA_FRASE[b.tipo], v3: c?.de100, t3: c && PROPAGANDA_NA_FRASE[c.tipo] }),
-      grafico: (
-        <figure className="grafico">
-          <GradeTipos partes={partes} descricao={`De cada R$ 100 gastos pelas campanhas a ${cargo.toLowerCase()} em ${ano}: ${partes.map((x) => `R$ ${x.de100} em ${x.tipo === "resto" ? "outros gastos" : x.tipo === "fisica" ? "propaganda impressa e de rua" : x.tipo === "digital" ? "internet" : "rádio, TV e vídeo"}`).join("; ")}.`} />
-        </figure>
-      ),
-      acao: { rotulo: "Ver a propaganda no mapa", href: hrefMapaDinheiro({ ano, cargo, pintar: "propaganda" }) },
-    };
+    const p = ano !== null ? propagandaDoCargo(geral, ano, cargo) : null;
+    return p ? [p] : [];
   });
+  const pecasP9 = await Promise.all(propCargos.map((p) => apiGetOpcional<unknown>(caminhoPecas({ ano: p.ano, cargo: p.cargo }, "todos")).then(lerPecas)));
+  const mancheteProp = mancheteP9(propCargos.map((prop, i) => ({ prop, pecas: pecasP9[i] })));
+  const serieProp = serieDoCargo(geral, CARGO_CONTRASTE_P9);
+  const inclinacaoProp = inclinacaoPropaganda(serieProp);
+  const textosSerie = textosSerieP9(serieProp, tipicaDoCargo(comoObjetos<LinhaTipicaPropaganda>(q9?.referencia), CARGO_CONTRASTE_P9));
+  const textoP9 = (chave: string, valores: Record<string, string | number | null | undefined> = {}) => preencher(METODOLOGIA.p9.cartao?.[chave] ?? "", valores);
+  const nomeTipo = (t: TipoPropaganda) => ROTULO_PROPAGANDA[t].charAt(0).toLowerCase() + ROTULO_PROPAGANDA[t].slice(1);
+  const recProp: Recorte | null = mancheteProp && propCargos.length > 0 ? {
+    rotulo: "Cargos",
+    manchete: manchete("p9", mancheteProp.chave, mancheteProp.valores),
+    grafico: (
+      <figure className="grafico">
+        <BarrasPropaganda
+          cabeca="De cada R$ 100 gastos com propaganda" colunaParte="Propaganda no gasto total"
+          linhas={propCargos.map((p) => ({
+            chave: p.cargo, cargo: p.cargo, ano: p.ano, segmentos: segmentosBarra(p.de100), parte: pct(p.parteDoGasto, 0),
+            nota: p.campanhas !== null && p.campanhas < LIMIAR_GRUPO_PEQUENO ? `${p.campanhas} campanhas` : undefined,
+          }))}
+          descricao={`De cada R$ 100 gastos com propaganda: ${propCargos.map((p) => `${p.cargo} ${p.ano}, ${TIPOS_PROPAGANDA.map((t) => `R$ ${p.de100[t]} ${nomeTipo(t)}`).join(", ")}; a propaganda foi ${pct(p.parteDoGasto, 0)} do gasto total`).join(". ")}.`}
+        />
+      </figure>
+    ),
+    acao: { rotulo: "Ver a propaganda no mapa", href: "/mapa?ver=dinheiro&pintar=propaganda#mapa" },
+    extra: inclinacaoProp && textosSerie ? (
+      <div className="faixa faixa--inteira">
+        <section aria-labelledby="h-serie-p9" className="cargos-ano p9-serie">
+          <figure className="grafico">
+            <figcaption><Trechos t={textoP9("cabeca", { cargo: CARGO_CONTRASTE_P9 })} /></figcaption>
+            <InclinacaoPropaganda
+              dados={inclinacaoProp}
+              cruzamento={inclinacaoProp.cruzamento && (textoP9("cruzamento", { de: inclinacaoProp.cruzamento.de, ate: inclinacaoProp.cruzamento.ate })?.map((t) => t.texto).join("") ?? null)}
+              descricao={`${CARGO_CONTRASTE_P9}, de cada R$ 100 gastos com propaganda, por eleição: ${TIPOS_PROPAGANDA.map((t) => `${nomeTipo(t)}, ${serieProp.map((s) => `R$ ${s.de100[t]} em ${s.ano}`).join(", ")}`).join("; ")}.`}
+            />
+          </figure>
+          <div className="cargos-texto">
+            <h3 id="h-serie-p9"><Trechos t={textoP9(textosSerie.chave, textosSerie.valores)} /></h3>
+            {textosSerie.tipica && <p className="vt-contexto"><Trechos t={textoP9("tipica", textosSerie.tipica)} /></p>}
+            {textosSerie.impulsionamento && <p className="vt-nota"><Trechos t={textoP9("impulsionamento", { ano: ANO_IMPULSIONAMENTO })} /></p>}
+          </div>
+        </section>
+      </div>
+    ) : undefined,
+  } : null;
 
   // ---------- P5: quem vota só no partido (q5_legenda): deputado federal em tudo; a linha do tempo junta o vereador ----------
   const serieP5 = serieLegendaP5(comoObjetos<LinhaSerieLeg>(q5?.serie));
@@ -613,7 +646,7 @@ export default async function Inicio() {
     ),
     p8: (
       <Secao
-        id="p8" fonte="TSE · receitas declaradas" titulo="De onde vem o dinheiro de quem se elege?" variante="secao--esq"
+        id="p8" fonte="TSE · receitas declaradas" titulo="Quem recebe mais dinheiro público se elege mais?" variante="secao--esq"
         acao={{ rotulo: "Ver o dinheiro público no mapa", href: "/mapa?ver=dinheiro&pintar=publico#mapa" }}
         controle={{ legenda: "Eleição", variante: "regua", inicial: Math.max(0, anosSuc.indexOf(anoSucCompleto ?? -1)) }}
         recortes={recsPublico}
@@ -621,9 +654,9 @@ export default async function Inicio() {
     ),
     p9: (
       <Secao
-        id="p9" fonte="TSE · despesas declaradas" titulo="Onde as campanhas gastam em propaganda?" variante="secao--dir"
+        id="p9" fonte="TSE · despesas declaradas" titulo="Onde as campanhas gastam em propaganda?" variante="secao--larga"
         acao={{ rotulo: "Ver a propaganda no mapa", href: "/mapa?ver=dinheiro&pintar=propaganda#mapa" }}
-        controle={{ legenda: "Cargo" }} recortes={recsProp}
+        recortes={[recProp]}
       />
     ),
     p5: (

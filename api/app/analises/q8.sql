@@ -164,12 +164,14 @@ COPY (
 
 -------------------------------------------------------------------------------
 -- 6. Pergunta 8 por cidade (só vereador): a tabela 4 agrupada por município. Mesma faixa, comparando cada candidato
---    só com os concorrentes da mesma cidade; dinheiro público recebido, inclusive de outros candidatos.
+--    só com os concorrentes da mesma cidade; dinheiro público recebido, inclusive de outros candidatos. publico_min e
+--    publico_max (como na tabela 4) deixam o perfil achar a faixa de uma campanha pelo valor que ela recebeu.
 -------------------------------------------------------------------------------
 COPY (
-    SELECT f.ano, f.cargo, f.uf, m.cod_ibge, f.faixa, count(*) AS candidaturas, count(*) FILTER (WHERE f.eleito) AS eleitos
+    SELECT f.ano, f.cargo, f.uf, m.cod_ibge, f.faixa, count(*) AS candidaturas, count(*) FILTER (WHERE f.eleito) AS eleitos,
+           round(min(f.publico_rec), 2) AS publico_min, round(max(f.publico_rec), 2) AS publico_max
     FROM (
-        SELECT id_candidatura, ano, cargo, uf, eleito,
+        SELECT id_candidatura, ano, cargo, uf, eleito, publico_rec,
                CASE WHEN NOT prestou THEN -1
                     WHEN publico_rec <= 0 THEN 0
                     ELSE least(4, 1 + floor(4 * percent_rank() OVER (PARTITION BY ano, cargo, disputa, publico_rec > 0 ORDER BY publico_rec)))::INTEGER
@@ -207,3 +209,18 @@ COPY (
     GROUP BY ALL
     ORDER BY p.ano, p.uf, m.cod_ibge
 ) TO 'painel_q8/cidades_prefeito.csv' (HEADER);
+
+-------------------------------------------------------------------------------
+-- 8. Eleitos com a campanha bancada sobretudo por dinheiro privado: mais da metade do que a campanha recebeu (medida por
+--    candidato, inclusive de outros candidatos) veio de fontes privadas. Por ano, cargo e UF, só quem entregou a prestação
+--    final; o mapa compara duas eleições do mesmo tipo (deputado federal: 39 em 2018 e 8 em 2022, nos seis estados).
+-------------------------------------------------------------------------------
+COPY (
+    SELECT ano, cargo, uf,
+           count(*) FILTER (WHERE eleito) AS eleitos,
+           count(*) FILTER (WHERE eleito AND total_rec > 0 AND publico_rec < 0.5 * total_rec) AS eleitos_privado
+    FROM cand_pct
+    WHERE prestou
+    GROUP BY ALL
+    ORDER BY ano, cargo, uf
+) TO 'painel_q8/privados.csv' (HEADER);

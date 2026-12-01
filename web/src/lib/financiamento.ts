@@ -3,7 +3,7 @@
 import { compararGrupos } from "./estatistica";
 import type { CarreiraItem, Receitas } from "./types";
 import { fatias, MINIMO_CADA_100, type Fatia } from "./dinheiro";
-import { inteiro, reais } from "./format";
+import { curto, inteiro, reais } from "./format";
 
 export type Fonte = "fundo_eleitoral" | "fundo_partidario" | "doacoes_pessoas" | "recursos_proprios" | "outros_privados";
 
@@ -298,27 +298,95 @@ export function partePublicaNosAnos(linhas: LinhaFontes[], f: { cargo?: string; 
 }
 
 /**
- * A resposta em um número e uma frase: "4× mais dinheiro" + de onde veio uma parte maior (diferença de 3 p.p. ou mais;
- * abaixo disso, "a mistura é parecida"). Quando o não eleito típico não recebeu nada, o número é o total do eleito típico.
+ * A comparação dos dois típicos, com sujeito: "O eleito típico recebeu 38× mais" + os dois valores e de onde veio uma
+ * parte maior, em reais de cada R$ 100 (diferença de 3 p.p. ou mais; abaixo disso, "a mistura é parecida"). As barras ao
+ * lado são somas de todos, e a soma dos não eleitos pode ser maior: por isso o número diz que fala do típico. Quando o
+ * não eleito típico não recebeu nada, o número é o total do eleito típico.
  */
 export function fraseP8(t: { eleito: TipicoP8 | null; naoEleito: TipicoP8 | null }, partes: { eleitos: number | null; naoEleitos: number | null }): { numero: string; frase: string } | null {
   if (!t.eleito || !t.naoEleito) return null;
   const vezes = vezesMais(t.eleito.total, t.naoEleito.total);
-  if (vezes === null) return { numero: reais(t.eleito.total), frase: "o não eleito típico não recebeu nada." };
+  if (vezes === null) return { numero: `O eleito típico recebeu ${reais(t.eleito.total)}`, frase: "O não eleito típico não recebeu nada." };
   const [pe, pn] = [partes.eleitos, partes.naoEleitos];
-  const mistura = pe === null || pn === null || Math.abs(pe - pn) < 0.03 ? "e a mistura de público e privado é parecida."
-    : pe > pn ? "e uma parte maior dele veio dos fundos públicos." : "e uma parte maior dele veio dos recursos privados.";
-  return { numero: `${vezes}× mais dinheiro`, frase: mistura };
+  const de100 = (p: number) => Math.round(p * 100);
+  const mistura = pe === null || pn === null || Math.abs(pe - pn) < 0.03 ? "A mistura de público e privado é parecida nos dois grupos."
+    : pe > pn ? `Uma parte maior do dinheiro dos eleitos veio de fundos públicos: R$ ${de100(pe)} de cada R$ 100, contra R$ ${de100(pn)}.`
+    : `Uma parte maior do dinheiro dos eleitos veio de fontes privadas: R$ ${100 - de100(pe)} de cada R$ 100, contra R$ ${100 - de100(pn)}.`;
+  return { numero: `O eleito típico recebeu ${vezes}× mais`, frase: `${reais(t.eleito.total)} contra ${reais(t.naoEleito.total)}. ${mistura}` };
 }
 
 /** O topo da régua das colunas: o múltiplo de 0,1 logo acima da maior taxa (no mínimo 0,1). */
 export const topoDaRegua = (taxas: number[]): number => Math.max(0.1, Math.ceil(Math.max(0, ...taxas) * 10 - 1e-9) / 10);
 
-/** A variação em pontos percentuais, escrita: "▲ 18 p.p." (sobe), "▼ 3 p.p." (desce) ou "= 0 p.p."; null sem um dos lados. */
+/**
+ * A variação em pontos percentuais, escrita: "▲ 18 p.p." (sobe), "▼ 3 p.p." (desce) ou "= 0 p.p."; null sem um dos lados.
+ * A conta usa os dois percentuais já arredondados, os mesmos da tela: "76% → 84%" diz ▲ 8, e não ▲ 9 (75,6 → 84,4).
+ */
 export function setaPP(antes: number | null, depois: number | null): { texto: string; classe: "sobe" | "desce" | "" } | null {
   if (antes === null || depois === null) return null;
-  const pp = Math.round((depois - antes) * 100);
+  const pp = Math.round(depois * 100) - Math.round(antes * 100);
   return pp === 0 ? { texto: "= 0 p.p.", classe: "" } : { texto: `${pp > 0 ? "▲" : "▼"} ${Math.abs(pp)} p.p.`, classe: pp > 0 ? "sobe" : "desce" };
+}
+
+// ---- eleitos com a campanha bancada sobretudo por dinheiro privado (tabela privados da q8) ----
+
+/** Por ano, cargo e UF: os eleitos que entregaram a prestação final e, deles, os que tiveram mais da metade do dinheiro de fontes privadas. */
+export interface LinhaPrivados { ano: number; cargo: string; uf: string | null; eleitos: number; eleitos_privado: number }
+
+/**
+ * Os eleitos bancados sobretudo por dinheiro privado em duas eleições do mesmo tipo, no recorte (um estado ou todos, somados):
+ * "39 → 8" entre os deputados federais dos seis estados, de 2018 para 2022. null sem eleitos em uma das duas.
+ */
+export function privadosNosAnos(linhas: LinhaPrivados[], f: { cargo: string; uf?: string }, [antes, depois]: [number, number]): { antes: { n: number; de: number }; depois: { n: number; de: number } } | null {
+  const conta = (ano: number) => linhas.filter((l) => l.ano === ano && passa(l, { cargo: f.cargo, uf: f.uf }))
+    .reduce((s, l) => ({ n: s.n + Number(l.eleitos_privado), de: s.de + Number(l.eleitos) }), { n: 0, de: 0 });
+  const a = conta(antes), d = conta(depois);
+  return a.de > 0 && d.de > 0 ? { antes: a, depois: d } : null;
+}
+
+// ---- candidatos × eleitos por grupo de dinheiro público: o gráfico com ligação (página inicial e mapa) ----
+
+/** Um grupo nas duas barras: onde começa e quanto ocupa (0 a 1) entre os candidatos e entre os eleitos. */
+export interface GrupoLigacao { faixa: number; candidatos: number; eleitos: number; inicioC: number; larguraC: number; inicioE: number; larguraE: number }
+export interface LigacaoP8 {
+  grupos: GrupoLigacao[]; candidatos: number; eleitos: number; candidatosTopo: number; eleitosTopo: number;
+  /** "143 dos 150 eleitos estavam entre os 25% que mais receberam" */ frase: string;
+  /** "7 dos outros grupos · nenhum de quem não recebeu" */ nota: string;
+}
+
+/**
+ * As duas barras do gráfico (candidatos em cima, eleitos embaixo), divididas pelas faixas 0 (não recebeu) a 4 (os 25% que
+ * mais receberam), na mesma ordem, e a ligação de cada faixa entre elas. Sem a faixa −1 (sem prestação: valor
+ * desconhecido). null sem candidatos ou sem eleitos no recorte.
+ */
+export function ligacaoP8(faixas: { faixa: number; candidaturas: number; eleitos: number }[]): LigacaoP8 | null {
+  const fx = [0, 1, 2, 3, 4].map((f) => faixas.find((x) => x.faixa === f) ?? { faixa: f, candidaturas: 0, eleitos: 0 });
+  const C = fx.reduce((s, g) => s + g.candidaturas, 0), E = fx.reduce((s, g) => s + g.eleitos, 0);
+  if (C <= 0 || E <= 0) return null;
+  let ac = 0, ae = 0;
+  const grupos = fx.map((g) => {
+    const r = { faixa: g.faixa, candidatos: g.candidaturas, eleitos: g.eleitos, inicioC: ac / C, larguraC: g.candidaturas / C, inicioE: ae / E, larguraE: g.eleitos / E };
+    ac += g.candidaturas; ae += g.eleitos;
+    return r;
+  });
+  const topo = fx[4], sem = fx[0].eleitos, outros = E - topo.eleitos - sem;
+  return {
+    grupos, candidatos: C, eleitos: E, candidatosTopo: topo.candidaturas, eleitosTopo: topo.eleitos,
+    frase: `${inteiro(topo.eleitos)} dos ${inteiro(E)} eleitos estavam entre os 25% que mais receberam`,
+    nota: `${inteiro(outros)} dos outros grupos · ${sem ? `${inteiro(sem)} de quem não recebeu` : "nenhum de quem não recebeu"}`,
+  };
+}
+
+/**
+ * A partir de quanto um candidato entrava nos 25% que mais receberam (o menor valor da faixa 4), no recorte: com um estado,
+ * "a partir de R$ 631 mil"; com vários, o menor e o maior dos estados ("a partir de R$ 200 mil a 631 mil, conforme o
+ * estado"), porque cada um é comparado só com os concorrentes do próprio estado. null sem a faixa 4.
+ */
+export function entradaDoTopo(linhas: { ano: number; cargo: string; uf: string | null; faixa: number; publico_min?: number }[], f: Filtros): string | null {
+  const v = linhas.filter((l) => l.uf && l.faixa === 4 && passa(l, f)).map((l) => Number(l.publico_min)).filter((x) => Number.isFinite(x) && x > 0);
+  if (!v.length) return null;
+  const [a, b] = [curto(Math.min(...v)), curto(Math.max(...v))];
+  return a === b ? `a partir de R$ ${a}` : `a partir de R$ ${a} a ${b}, conforme o estado`;
 }
 
 /**

@@ -9,9 +9,9 @@ import { PartyChip } from "@/components/PartyChip";
 import { Timeline } from "@/components/Timeline";
 import { DinheiroCampanha } from "@/components/DinheiroCampanha";
 import { PropagandaCampanha } from "@/components/PropagandaCampanha";
-import { grupoPequeno, type LinhaParcelas, type LinhaReferencia, type Propaganda } from "@/lib/propaganda";
-import { ehProporcional, ehUmaVaga, type CandidatoDisputa } from "@/lib/dinheiro-perfil";
-import type { LinhaMediana } from "@/lib/financiamento";
+import { grupoPequeno, noEstado, type LinhaParcelas, type LinhaReferencia, type Propaganda } from "@/lib/propaganda";
+import { ehProporcional, ehUmaVaga, municipioDaCampanha, type AdversarioP8, type CandidatoDisputa, type LinhaGrupoPublico } from "@/lib/dinheiro-perfil";
+import { nomeProprio, type LinhaMunicipio } from "@/lib/abstencao";
 import { naLinhaDoTempo } from "@/lib/carreira";
 import { fotoDoPerfil } from "@/lib/foto-candidato";
 import { Rolar } from "@/components/Rolar";
@@ -60,15 +60,33 @@ export default async function PerfilCandidato({ params, searchParams }: Props) {
   const referencias = q9?.referencia ? comoObjetos<LinhaReferencia>(q9.referencia) : null;
   // tirar a própria campanha da típica só importa nos grupos pequenos: só então busca a tabela "parcelas" da q9
   const escolhida = comContas.find((c) => c.id_candidatura === pedida) ?? comContas[0];
-  // pergunta 8: a comparação da campanha escolhida, pela mediana de eleitos e não eleitos (q8, cargos proporcionais) ou
-  // pelos adversários da mesma disputa (cargos de uma vaga)
-  const [q9Parcelas, q8, disputa] = await Promise.all([
+  // pergunta 8: a campanha escolhida pela quantia de dinheiro público, como na página inicial e no mapa. Cargo proporcional:
+  // os grupos da disputa na q8 (o estado, tabela sucesso; para vereador, a cidade, tabela cidades_sucesso, achada pelo nome
+  // do município). Cargo de uma vaga: os candidatos da mesma disputa e o dinheiro público de cada um (receitas).
+  const vereador = escolhida?.cargo === "Vereador";
+  const [q9Parcelas, q8, disputa, municipios] = await Promise.all([
     escolhida && grupoPequeno(referencias, escolhida) ? lerAnalise("q9", ["parcelas"]) : Promise.resolve(null),
-    escolhida && ehProporcional(escolhida.cargo) ? lerAnalise("q8", ["medianas"]) : Promise.resolve(null),
+    escolhida && ehProporcional(escolhida.cargo) ? lerAnalise("q8", [vereador ? "cidades_sucesso" : "sucesso"]) : Promise.resolve(null),
     escolhida && ehUmaVaga(escolhida.cargo) ? apiGetOpcional<CandidatoDisputa[]>(`/candidaturas/${escolhida.id_candidatura}/disputa`) : Promise.resolve(null),
+    vereador ? lerAnalise("municipios", ["municipios"]) : Promise.resolve(null),
   ]);
   const parcelas = q9Parcelas?.parcelas ? comoObjetos<LinhaParcelas>(q9Parcelas.parcelas) : null;
-  const medianas = q8?.medianas ? comoObjetos<LinhaMediana>(q8.medianas) : null;
+  const doCargo = (l: LinhaGrupoPublico) => !!escolhida && l.ano === escolhida.ano && l.cargo === escolhida.cargo;
+  const grupos = (() => {
+    if (!escolhida || !q8) return null;
+    if (vereador) {
+      const m = municipios?.municipios ? municipioDaCampanha(escolhida, comoObjetos<LinhaMunicipio>(municipios.municipios)) : null;
+      const linhas = m && q8.cidades_sucesso ? comoObjetos<LinhaGrupoPublico>(q8.cidades_sucesso).filter((l) => doCargo(l) && String(l.cod_ibge) === m.cod_ibge) : [];
+      return linhas.length ? { linhas, lugar: `em ${m!.nome}` } : null;
+    }
+    const linhas = q8.sucesso ? comoObjetos<LinhaGrupoPublico>(q8.sucesso).filter((l) => doCargo(l) && l.uf === escolhida.uf) : [];
+    return linhas.length ? { linhas, lugar: noEstado(escolhida.uf).trim() } : null;
+  })();
+  // o dinheiro público de cada candidato da disputa (só os que a API devolveu: um que falhar fica de fora, não com zero)
+  const adversarios: AdversarioP8[] | null = disputa ? (await Promise.all(disputa.map(async (d) => {
+    const rr = await apiGetOpcional<Receitas>(`/candidaturas/${d.id_candidatura}/receitas`);
+    return rr ? { id_candidatura: d.id_candidatura, nome: nomeProprio(d.nome_urna ?? "—"), eleito: d.eleito, publico: Math.max(rr.fundo_eleitoral ?? 0, 0) + Math.max(rr.fundo_partidario ?? 0, 0) } : null;
+  }))).filter((a): a is AdversarioP8 => a !== null) : null;
 
   return (
     <>
@@ -113,7 +131,7 @@ export default async function PerfilCandidato({ params, searchParams }: Props) {
       <PatrimonioCandidato pontos={patrimonio} />
 
       <DinheiroCampanha campanhas={contas} escolhida={pedida} hrefDe={(c) => `/candidato/${id}?campanha=${c}#dinheiro`}
-        medianas={medianas} disputa={disputa} />
+        grupos={grupos} adversarios={adversarios} />
       <PropagandaCampanha campanhas={contas} escolhida={pedida} hrefDe={(c) => `/candidato/${id}?campanha=${c}#propaganda`}
         referencias={referencias} parcelas={parcelas} />
     </>

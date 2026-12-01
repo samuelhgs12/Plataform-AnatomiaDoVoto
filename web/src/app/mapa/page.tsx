@@ -34,7 +34,7 @@ import { VisaoDinheiro } from "@/components/VisaoDinheiro";
 import { VisaoPatrimonio } from "@/components/VisaoPatrimonio";
 import { VisaoVies } from "@/components/VisaoVies";
 import { ANOS_CENSO_IDADE, MEDIDAS_IDADE, cargosDoAno as cargosVies, escolhaVies, paramsVies, type EscolhaVies } from "@/lib/vies";
-import { cargosDoAno, ehMunicipal, escolhaMapaDinheiro, hrefMapaDinheiro, opcoesMunicipio, PINTAR } from "@/lib/dinheiro";
+import { cargosDoPintar, ehMunicipal, ehNacional, escolhaMapaDinheiro, hrefMapaDinheiro, opcoesMunicipio, PINTAR } from "@/lib/dinheiro";
 import { PORTES } from "@/lib/territorio";
 import { MiniMapa } from "@/components/MiniMapa";
 import { CartaoDica } from "@/components/CartaoDica";
@@ -424,7 +424,7 @@ export default async function Mapa({ searchParams }: { searchParams: SP }) {
         medidas: MEDIDAS.map((m) => ({ chave: m.chave, rotulo: m.rotulo, href: href({ med: m.chave }), on: m.chave === medida.chave })),
       }}
       dinheiro={{
-        cargos: cargosDoAno(escDinheiro.ano).map((c) => ({ rotulo: c, href: hrefMapaDinheiro(escolhaDin, { cargo: c }), on: naDinheiro && c === escDinheiro.cargo })),
+        cargos: cargosDoPintar(escDinheiro.ano, escDinheiro.pintar).map((c) => ({ rotulo: c, href: hrefMapaDinheiro(escolhaDin, { cargo: c }), on: naDinheiro && c === escDinheiro.cargo })),
         pintar: PINTAR.map((p) => ({ rotulo: p.rotulo, href: hrefMapaDinheiro(escolhaDin, { pintar: p.chave }), on: naDinheiro && p.chave === escDinheiro.pintar })),
         estado: { opcoes: ufs.map((u) => [u, NOME_UF[u] ?? u] as [string, string]), atual: uf, params: paramsSem("uf", "mun") },
         cidade: naDinheiro && ehMunicipal(escDinheiro.ano) ? {
@@ -432,6 +432,7 @@ export default async function Mapa({ searchParams }: { searchParams: SP }) {
           atual: munDinheiro, params: paramsSem("mun"),
         } : undefined,
         porte: naDinheiro && ehMunicipal(escDinheiro.ano) && escDinheiro.pintar !== "voto" ? { opcoes: PORTES.map((p) => [p.chave, p.rotulo] as [string, string]), atual: escDinheiro.porte, params: paramsSem("porte") } : undefined,
+        nacional: naDinheiro && ehNacional(escDinheiro.cargo),
       }}
       legenda={{
         anos: anosLeg.length ? `${anosLeg[0]} a ${anosLeg[anosLeg.length - 1]}` : "sem dados",

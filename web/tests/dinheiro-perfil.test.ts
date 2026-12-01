@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   ALTURAS, alinhamentoEsta, blocoDinheiro, DIAMETRO_ADVERSARIO, empilhar, LARGURA_REF, LARGURA_REF_ESTREITA, pctInteiro, pctUmaCasa,
   reguaComparacao, rotulosTipicos, valorCurto,
-  type CandidatoDisputa,
+  adversariosPorValor, faixasDaDisputa, fraseAdversarios, fraseGrupo, grupoDaCampanha, municipioDaCampanha, origemDoDinheiro,
+  type CandidatoDisputa, type LinhaGrupoPublico,
 } from "../src/lib/dinheiro-perfil";
 import type { LinhaMediana } from "../src/lib/financiamento";
 import type { CarreiraItem, Receitas } from "../src/lib/types";
@@ -222,5 +223,78 @@ describe("alinhamentoEsta", () => {
     expect(alinhamentoEsta(1)).toEqual({ left: "100%", transform: "translateX(-100%)", textAlign: "right" });
     expect(alinhamentoEsta(0.1)).toEqual({ left: "10%", transform: "translateX(0%)", textAlign: "left" });
     expect(alinhamentoEsta(0)).toEqual({ left: "0%", transform: "translateX(0%)", textAlign: "left" });
+  });
+});
+
+// ---- a pergunta 8 pela quantia de dinheiro público (o grupo na disputa ou a posição entre os adversários) ----
+
+const gp = (faixa: number, candidaturas: number, eleitos: number, publico_min = 0, publico_max = 0): LinhaGrupoPublico =>
+  ({ ano: 2022, cargo: "Deputado federal", uf: "MG", faixa, candidaturas, eleitos, publico_min, publico_max });
+/** Deputado federal em MG, 2022 (tabela sucesso da q8). */
+const mg = [gp(-1, 68, 0), gp(0, 71, 0), gp(1, 261, 1, 677, 20_000), gp(2, 198, 0, 20_000.14, 52_138), gp(3, 230, 0, 52_277, 220_000), gp(4, 230, 52, 223_847, 3_050_000)];
+
+describe("grupoDaCampanha e faixasDaDisputa", () => {
+  it("o grupo pelo valor: nada é 0; senão, o maior grupo cujo menor valor não passa do dela", () => {
+    expect(grupoDaCampanha(0, mg)).toBe(0);
+    expect(grupoDaCampanha(5_979, mg)).toBe(1);
+    expect(grupoDaCampanha(20_000.14, mg)).toBe(2);
+    expect(grupoDaCampanha(1_600_000, mg)).toBe(4);
+    expect(grupoDaCampanha(100, mg)).toBe(1);   // abaixo do menor valor registrado: o primeiro grupo
+  });
+  it("sem os limites (API antiga), não dá para achar o grupo de quem recebeu", () => {
+    expect(grupoDaCampanha(5_000, [{ ...gp(1, 10, 1), publico_min: undefined, publico_max: undefined }])).toBeNull();
+    expect(grupoDaCampanha(0, [])).toBe(0);
+  });
+  it("as faixas 0 a 4 somadas, sem quem não prestou contas", () => {
+    expect(faixasDaDisputa(mg).map((f) => [f.faixa, f.candidaturas, f.eleitos])).toEqual([[0, 71, 0], [1, 261, 1], [2, 198, 0], [3, 230, 0], [4, 230, 52]]);
+  });
+});
+
+describe("fraseGrupo", () => {
+  const fx = faixasDaDisputa(mg);
+  it("o único eleito do grupo dele", () => {
+    const f = fraseGrupo(camp({}), 5_979, 1, fx, "em Minas Gerais");
+    expect(sp(f.antes)).toBe(sp("Na campanha de 2022 a deputado federal, recebeu R$ 5.979 de dinheiro público, "));
+    expect([f.destaque, f.depois]).toEqual(["entre os 25% que menos receberam em Minas Gerais", ". Foi o único desse grupo a se eleger."]);
+  });
+  it("o grupo do topo diz quantos eleitos saíram dele; quem não recebeu, quantos não receberam", () => {
+    expect(fraseGrupo(camp({ eleito: false }), 1_600_000, 4, fx, "em Minas Gerais").depois).toBe(". Desse grupo saíram 52 dos 53 eleitos.");
+    const cidade = [{ faixa: 0, candidaturas: 165, eleitos: 12 }, { faixa: 1, candidaturas: 26, eleitos: 2 }, { faixa: 2, candidaturas: 20, eleitos: 1 }, { faixa: 3, candidaturas: 32, eleitos: 2 }, { faixa: 4, candidaturas: 15, eleitos: 2 }];
+    expect(fraseGrupo(camp({ ano: 2024, cargo: "Vereador", eleito: false }), 0, 0, cidade, "em Sete Lagoas")).toEqual({
+      antes: "Na campanha de 2024 a vereador, ", destaque: "não recebeu dinheiro público",
+      depois: ", como 165 dos 258 candidatos em Sete Lagoas. Lá, 12 dos 19 eleitos também não receberam.",
+    });
+  });
+});
+
+describe("adversariosPorValor e fraseAdversarios", () => {
+  const presidente = camp({ id_candidatura: 1, ano: 2026, cargo: "Presidente", uf: "BR" });
+  const lista = [{ id_candidatura: 2, nome: "B", eleito: false, publico: 66_655_635 }, { id_candidatura: 1, nome: "A", eleito: true, publico: 128_577_732 }, { id_candidatura: 3, nome: "C", eleito: false, publico: 0 }];
+  it("do maior ao menor, com a largura relativa ao maior e a campanha marcada", () => {
+    const l = adversariosPorValor(lista, 1);
+    expect(l.map((x) => [x.nome, x.esta, x.texto])).toEqual([["A", true, "R$ 129 mi"], ["B", false, "R$ 67 mi"], ["C", false, "nada"]].map(([n, e, t]) => [n, e, sp(t as string)]));
+    expect(l[1].parte).toBeCloseTo(66_655_635 / 128_577_732);
+  });
+  it("o primeiro: o maior valor e o do segundo; outro: a posição; sem nada: quantos também não receberam", () => {
+    expect(fraseAdversarios(presidente, adversariosPorValor(lista, 1))!.destaque).toBe("o maior valor de dinheiro público entre os 3 candidatos");
+    expect(fraseAdversarios(camp({ ...presidente, id_candidatura: 2 }), adversariosPorValor(lista, 2))!.destaque).toBe("o 2º maior valor entre os 3 candidatos");
+    expect(fraseAdversarios(camp({ ...presidente, id_candidatura: 3 }), adversariosPorValor(lista, 3))).toEqual({
+      antes: "Na campanha de 2026 a presidente, ", destaque: "não recebeu dinheiro público", depois: ", o único dos 3 candidatos.",
+    });
+    expect(fraseAdversarios(presidente, adversariosPorValor(lista, 99))).toBeNull();
+  });
+});
+
+describe("origemDoDinheiro e municipioDaCampanha", () => {
+  it("as fontes com valor, públicas primeiro, em reais de cada R$ 100 que somam 100", () => {
+    const o = origemDoDinheiro(deputado);
+    expect(o.map((f) => f.chave)).toEqual(["fundo_eleitoral", "fundo_partidario", "doacoes_pessoas", "recursos_proprios"]);
+    expect(o.reduce((s, f) => s + f.de100, 0)).toBe(100);
+    expect(origemDoDinheiro(rec({}))).toEqual([]);
+  });
+  it("acha o município pelo nome e pela UF, sem acento nem caixa", () => {
+    const ms = [{ cod_ibge: "3167202", nome: "SETE LAGOAS", uf: "MG" }, { cod_ibge: "1", nome: "SETE LAGOAS", uf: "PE" }];
+    expect(municipioDaCampanha(camp({ cargo: "Vereador", municipio: "Sete Lagoas", uf: "MG" }), ms)).toEqual({ cod_ibge: "3167202", nome: "Sete Lagoas" });
+    expect(municipioDaCampanha(camp({ municipio: null }), ms)).toBeNull();
   });
 });

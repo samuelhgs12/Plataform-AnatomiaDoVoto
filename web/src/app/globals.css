@@ -447,6 +447,33 @@ a.linha:hover { background: var(--panel2); }
 .pp-numeros span { display: block; font-size: var(--t-pequeno); color: var(--muted); }
 .pp-linha { font-size: 15px; color: var(--muted); margin: 12px 0 0; }
 .pp-separador { border: 0; border-top: 1px solid var(--line); margin: calc(var(--gap) * 3) 0 calc(var(--gap) * 2); }
+/* a manchete em frase, no tamanho e com o marca-texto das manchetes da página inicial (.ini-resposta) */
+.pp-manchete { font-size: clamp(20px, 0.8vw + 13px, 24px); line-height: 1.4; max-width: 46ch; margin: 0; text-wrap: pretty; }
+.pp-manchete strong {
+  font-weight: 700;
+  background: linear-gradient(color-mix(in srgb, var(--amarelo-400) 48%, transparent), color-mix(in srgb, var(--amarelo-400) 48%, transparent)) no-repeat 0 88% / 100% 0.42em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+/* esta campanha × a típica, tipo a tipo: a barra grossa na cor do tipo é esta campanha; a fina, em cinza, a típica */
+.pp-comparacao { margin: calc(var(--gap) * 3.5) 0 0; }
+.pp-comp-titulo { margin: 0 0 14px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.pp-comp-linha { display: grid; grid-template-columns: minmax(9em, 180px) minmax(0, 1fr) minmax(8em, 200px); gap: 18px; align-items: center; margin-bottom: 14px; }
+.pp-comp-nome { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.pp-comp-nome i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.pp-comp-barras { display: grid; gap: 4px; }
+.pp-comp-trilho { display: block; height: 14px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+.pp-comp-trilho i { display: block; height: 100%; border-radius: 3px; }
+.pp-comp-trilho.pp-comp-tipica { height: 6px; }
+.pp-comp-tipica i { background: var(--ardosia); }
+.pp-comp-num { display: flex; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; }
+.pp-comp-num b { font-size: 18px; }
+.pp-comp-num.zero b { color: var(--muted); }
+.pp-comp-num small { font-size: 13px; color: var(--muted); }
+.pp-comp-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding-left: calc(180px + 18px); font-size: 13.5px; color: var(--muted); }
+.pp-comp-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.pp-comp-legenda i { display: inline-block; width: 18px; border-radius: 2px; }
+.pp-comp-esta { height: 8px; background: var(--muted); }
+.pp-comp-tip { height: 4px; background: var(--ardosia); }
 /* uma linha por tipo: nome à esquerda, a barra no meio (0 a 100% da propaganda: as peças do tipo e o resto na trilha), o
    percentual e a típica à direita; o traço branco na barra é a típica daquele tipo */
 .barra-pp { margin: 8px 0 12px; }
@@ -512,6 +539,10 @@ a.linha:hover { background: var(--panel2); }
   .pp-nuvem { display: none; }
   .pp-numeros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
   .pp-numeros b { font-size: 27px; }
+  /* a comparação: nome e números numa linha, as duas barras com a largura toda embaixo */
+  .pp-comp-linha { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nome num" "barras barras"; row-gap: 6px; }
+  .pp-comp-nome { grid-area: nome; } .pp-comp-num { grid-area: num; } .pp-comp-barras { grid-area: barras; }
+  .pp-comp-legenda { padding-left: 0; }
   /* cada tipo: nome e percentual numa linha em cima, a barra com a largura toda embaixo */
   .pp-tipo { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nome num" "barra barra"; row-gap: 8px; margin-top: 20px; }
   .pp-tipo-nome { min-height: 0; }
@@ -587,6 +618,46 @@ a.linha:hover { background: var(--panel2); }
 .dc-tabela { width: 100%; }
 .dc-tabela .dc-grupo th, .dc-tabela .dc-grupo td, .dc-tabela tfoot th, .dc-tabela tfoot td { color: var(--fg); font-weight: 600; }
 .dc-sobre p { font-size: 15px; color: var(--muted); max-width: 80ch; }
+/* a pergunta 8 pela quantia (como na página inicial e no mapa): a manchete em frase com o marca-texto e o resultado ao
+   lado, os dois números em cor neutra, a comparação e de onde veio o dinheiro numa barra só */
+.dc-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin: 20px 0 0; }
+.dc-manchete { margin: 0; max-width: 50ch; font-size: clamp(20px, 0.8vw + 13px, 23px); line-height: 1.4; text-wrap: pretty; }
+.dc-manchete strong {
+  font-weight: 700;
+  background: linear-gradient(color-mix(in srgb, var(--amarelo-400) 48%, transparent), color-mix(in srgb, var(--amarelo-400) 48%, transparent)) no-repeat 0 88% / 100% 0.42em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.dc-cab .dc-selo { flex: none; margin: 4px 0 0; }
+.dc-numeros { display: flex; flex-wrap: wrap; gap: 8px 48px; margin: 20px 0 0; }
+.dc-numeros p { margin: 0; }
+.dc-numeros b { display: block; font-size: 36px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+.dc-numeros span { display: block; font-size: var(--t-pequeno); color: var(--muted); }
+.dc-comparacao { margin: calc(var(--gap) * 3.5) 0 0; }
+.dc-comp-titulo { margin: 0 0 14px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.dc-rival { display: grid; gap: 7px; }
+.dc-rival-linha { display: grid; grid-template-columns: minmax(8em, 230px) minmax(0, 1fr) 7em; gap: 14px; align-items: center; font-size: 14px; color: var(--muted); }
+.dc-rival-trilho { display: block; height: 10px; border-radius: 3px; background: var(--panel2); }
+.dc-rival-trilho i { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--fg) 30%, var(--panel)); }
+.dc-rival-valor { text-align: right; font-variant-numeric: tabular-nums; }
+.dc-rival-linha.esta { color: var(--fg); font-weight: 700; }
+.dc-rival-linha.esta .dc-rival-trilho { height: 14px; }
+.dc-rival-linha.esta .dc-rival-trilho i { background: var(--corrige); }
+.dc-rival-nome small { font-weight: 500; color: var(--muted); }
+.dc-origem { margin: calc(var(--gap) * 3.5) 0 8px; }
+.dc-origem-barra { display: flex; gap: 2px; height: 22px; border-radius: 4px; overflow: hidden; }
+.dc-origem-barra i { display: block; min-width: 0; flex-grow: 0; flex-shrink: 1; }
+.dc-origem-legenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+.dc-origem-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.dc-origem-legenda i { width: 12px; height: 12px; border-radius: 3px; }
+.dc-origem-legenda b { color: var(--fg); }
+/* as fontes nas cores do mapa: azul para o dinheiro público (o Fundo Partidário, mais claro), laranja para as doações */
+.dc-o-fundo_eleitoral { background: var(--pub); } .dc-o-fundo_partidario { background: var(--fx2); }
+.dc-o-doacoes_pessoas { background: var(--priv); } .dc-o-recursos_proprios { background: var(--f4); } .dc-o-outros_privados { background: var(--f5); }
+@media (max-width: 620px) {
+  .dc-cab { flex-direction: column-reverse; gap: 12px; }
+  .dc-rival-linha { grid-template-columns: minmax(0, 1fr) 6em; row-gap: 4px; }
+  .dc-rival-nome { grid-column: 1 / -1; }
+}
 @media (max-width: 1000px) {
   .dc-corpo { grid-template-columns: minmax(0, 1fr); gap: calc(var(--gap) * 4); }
   .dc-pct b { font-size: 40px; }
@@ -2629,7 +2700,8 @@ a.q-ver:active { transform: scale(0.98); }
    Tudo na superfície dos blocos (--noite2) e nos cartões dentro deles (--noite3), sem --noite */
 .p8-resposta { display: flex; flex-direction: column; gap: 12px; }
 .p8-grande { margin: 0; }
-.p8-grande b { font-size: clamp(38px, 2.2vw + 14px, 68px); font-weight: 700; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--brilho); }
+/* o número com sujeito ("O eleito típico recebeu 38× mais"): em branco, porque o laranja da legenda é Doações */
+.p8-grande b { font-size: clamp(28px, 1.4vw + 14px, 44px); font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--sobre-noite); }
 .p8-frase { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--sobre-noite); }
 .p8-barras { display: grid; gap: 14px; margin-top: 6px; }
 .p8-barras .empilhada { margin: 0; }
@@ -2639,11 +2711,12 @@ a.q-ver:active { transform: scale(0.98); }
 .numeros-lado { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
 .numeros-lado > .bloco { flex: 1; display: flex; flex-direction: column; gap: 12px; }
 .numeros-lado h3 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--noite-muted); }
-.din-tipicos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+/* um em cima do outro: o cartão é estreito (4 colunas) e alto (acompanha o bloco ao lado) */
+.din-tipicos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .din-tipicos > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; border-radius: 8px; background: var(--noite3); }
 .din-tipicos small { font-size: 12px; font-weight: 600; color: var(--noite-muted); }
 .din-tipicos b { white-space: nowrap; font-size: clamp(19px, 1.2vw + 10px, 24px); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--sobre-noite); }
-.din-tipicos > div.on b { color: var(--brilho); }
+.din-tipicos > div.on b { color: var(--sobre-noite); }
 .din-tipicos span { font-size: 12.5px; color: var(--noite-muted); }
 .p8-grades { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .p8-grades figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -2651,16 +2724,64 @@ a.q-ver:active { transform: scale(0.98); }
 .p8-grades .grade-cem i:not(.on) { background: var(--noite3); }
 .p8-grades figcaption { font-size: 13.5px; font-weight: 600; color: var(--sobre-noite); }
 .p8-anos h3 { margin-bottom: 14px; }
-.din-anos-p8 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.din-anos-p8 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.p8-ano-linha b.neutro { color: var(--sobre-noite); }
 .din-anos-p8 > div { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-radius: 8px; background: var(--noite3); }
 .din-anos-p8 small { font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--noite-muted); }
 .p8-ano-linha { margin: 0; font-size: clamp(30px, 1.6vw + 16px, 44px); font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--sobre-noite); }
 .p8-ano-linha span { color: var(--noite-muted); }
-.p8-ano-linha b { color: var(--brilho); }
-.din-anos-p8 .delta { margin: 0; font-size: 15px; font-weight: 700; color: var(--noite-muted); }
+/* a parte pública no azul do dinheiro público (o laranja, na legenda, é Doações); a seta, neutra */
+.p8-ano-linha b { color: var(--fx2); }
+.din-anos-p8 .delta, .din-anos-p8 .delta.sobe, .din-anos-p8 .delta.desce { margin: 0; font-size: 15px; font-weight: 700; color: var(--noite-muted); }
+.din-anos-p8 > div:nth-child(3) .delta { font-size: 13px; font-weight: 600; }
 .p8-recolhido > summary { cursor: pointer; font-size: 18px; font-weight: 650; color: var(--sobre-noite); }
 .p8-recolhido[open] > summary { margin-bottom: 6px; }
 @media (max-width: 620px) { .din-anos-p8 { grid-template-columns: 1fr; } }
+/* a resposta da P8 no mapa, primeiro e aberta: a pergunta, o número e o gráfico candidatos → eleitos */
+.p8-sucesso { display: flex; flex-direction: column; gap: 12px; }
+.p8-sucesso h3 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--noite-muted); }
+.p8-sucesso-frase { margin: 0; font-size: clamp(24px, 1.2vw + 12px, 34px); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; color: var(--sobre-noite); }
+.p8-sucesso-nota { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--noite-muted); }
+
+/* ---------- Pergunta 8: candidatos × eleitos por grupo de dinheiro público (components/CandidatosEleitos.tsx) ----------
+   Na página inicial e no mapa. Os três grupos do meio em tons do texto sobre o painel; quem não recebeu, listrado; o topo,
+   no laranja de destaque. As cores são de papel (--fg, --panel, --line), então valem também dentro de .bloco.noite. */
+.ce { margin: 0; --ce-nome: 104px; --ce-f1: color-mix(in srgb, var(--fg) 16%, var(--panel)); --ce-f2: color-mix(in srgb, var(--fg) 25%, var(--panel)); --ce-f3: color-mix(in srgb, var(--fg) 34%, var(--panel)); }
+.ce .ce-f0 { --ce-cor: var(--line); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fg) 26%, var(--panel)) 0 4px, var(--panel) 4px 8px); }
+.ce .ce-f1 { --ce-cor: var(--ce-f1); background: var(--ce-f1); }
+.ce .ce-f2 { --ce-cor: var(--ce-f2); background: var(--ce-f2); }
+.ce .ce-f3 { --ce-cor: var(--ce-f3); background: var(--ce-f3); }
+.ce .ce-f4 { --ce-cor: var(--corrige); background: var(--corrige); color: var(--sobre-corrige); }
+.ce-pontas { display: flex; justify-content: space-between; gap: 16px; margin: 0 0 8px var(--ce-nome); font-size: 13.5px; color: var(--muted); }
+.ce-topo { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.ce-topo b { color: var(--corrige); font-weight: 700; }
+.ce-topo small { font-size: 12.5px; }
+.ce-linha { display: grid; grid-template-columns: var(--ce-nome) minmax(0, 1fr); align-items: center; }
+.ce-nome { display: flex; flex-direction: column; line-height: 1.2; }
+.ce-nome b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.ce-nome small { font-size: 13px; color: var(--muted); }
+.ce-barra { display: flex; gap: 2px; height: 44px; }
+.ce-seg { flex-grow: 0; flex-shrink: 1; min-width: 0; display: flex; align-items: center; justify-content: center; border-radius: 3px; overflow: hidden; color: var(--fg); }
+.ce-seg b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.ce-linha .ce-seg.ce-f4 b { font-size: 17px; color: var(--sobre-corrige); }
+.ce-lig { display: block; width: 100%; height: 110px; }
+.ce-lig polygon { fill: var(--ce-cor); fill-opacity: 0.3; }
+.ce-lig polygon.ce-f4 { fill-opacity: 0.4; }
+.ce-lig polygon.ce-f0 { fill: var(--line); }
+.ce-nota { margin: 8px 0 0 var(--ce-nome); font-size: 13px; color: var(--muted); }
+.ce-regua { margin: 14px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+/* no perfil: a marca do grupo da campanha, acima da barra de candidatos (o triângulo aponta para o pedaço) */
+.ce-marca-trilho { position: relative; display: block; height: 30px; }
+.ce-marca { position: absolute; bottom: 8px; transform: translateX(-50%); white-space: nowrap; font-size: 13.5px; font-weight: 700; color: var(--fg); }
+.ce-marca.inicio { transform: translateX(-12px); } .ce-marca.fim { transform: translateX(calc(-100% + 12px)); }
+.ce-marca::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--fg); }
+.ce-marca.inicio::after { left: 12px; } .ce-marca.fim::after { left: auto; right: 6px; }
+@media (max-width: 620px) {
+  .ce { --ce-nome: 76px; }
+  /* no celular, o pedaço de quem não recebeu é estreito demais para o número (que segue na descrição) */
+  .ce-seg.ce-f0 b { display: none; }
+  .ce-lig { height: 80px; }
+}
 
 /* ---------- Legislativo (app/legislativo, components/Plenario.tsx) ----------
    O plenário é o centro da página. Passar o mouse numa cadeira destaca a bancada (regras :has geradas na página) e abre

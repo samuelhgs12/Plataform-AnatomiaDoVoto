@@ -338,16 +338,52 @@
 .tipicos figure:first-child { aspect-ratio: auto; }
 .tipicos figcaption { color: var(--fg); font-weight: 500; }
 
-/* ---------- P9: grade de 100 ---------- */
-.grade-tipos { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 28px; align-items: center; }
-.grade-tipos-celulas { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
-.grade-tipos-celulas i { aspect-ratio: 1; border-radius: 3px; }
-.gt-fisica { background: var(--pp-fis); } .gt-audiovisual { background: var(--pp-av); } .gt-digital { background: var(--pp-dig); }
-.gt-resto { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
-.grade-tipos-legenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.grade-tipos-legenda li { display: grid; grid-template-columns: 16px auto 1fr; gap: 10px; align-items: baseline; color: var(--muted); }
-.grade-tipos-legenda i { width: 14px; height: 14px; border-radius: 3px; align-self: center; }
-.grade-tipos-legenda b { color: var(--fg); font-size: 18px; }
+/* ---------- P9: a propaganda de cada cargo (barras) e o cargo de contraste no tempo (inclinação) ---------- */
+/* a cor de cada tipo e o número por cima dela: claro sobre as cores escuras do tema claro, escuro no tema escuro (≥ 4,5) */
+.pb-fisica { --pb-cor: var(--pp-fis); --pb-txt: var(--on-dark); }
+.pb-digital { --pb-cor: var(--pp-dig); --pb-txt: var(--on-dark); }
+.pb-audiovisual { --pb-cor: var(--pp-av); --pb-txt: var(--marinho-900); }
+:root[data-theme="dark"] :is(.pb-fisica, .pb-digital) { --pb-txt: var(--marinho-900); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.pb-fisica, .pb-digital) { --pb-txt: var(--marinho-900); } }
+.barras-prop { --pb-colunas: minmax(7.5em, 10em) minmax(0, 1fr) 7.5em; }
+.pb-cabeca, .pb-linha { display: grid; grid-template-columns: var(--pb-colunas); column-gap: 18px; align-items: center; }
+.pb-cabeca { margin: 0 0 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--muted); align-items: end; }
+.pb-linha { padding: 10px 0; }
+.pb-rotulo { display: grid; line-height: 1.25; }
+.pb-rotulo b { font-weight: 600; }
+.pb-rotulo small { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pb-barra { display: flex; gap: 2px; height: 40px; }
+.pb-seg {
+  flex: 0 0 calc(var(--p) * 1% - 2px); min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  border-radius: 4px; background: var(--pb-cor); color: var(--pb-txt); transform-origin: 0 50%;
+}
+.pb-seg b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pb-seg.estreito b { font-size: 13px; }
+.pb-parte { font-size: 20px; font-variant-numeric: tabular-nums; }
+.pb-legenda { display: flex; flex-wrap: wrap; gap: 8px 28px; list-style: none; margin: 16px 0 0; padding: 0; font-size: 14px; color: var(--muted); }
+.pb-legenda li { display: inline-flex; align-items: center; gap: 8px; }
+.pb-legenda i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--pb-cor); }
+.pb-legenda b { color: var(--fg); font-weight: 600; }
+.inclinacao > svg { display: block; width: 100%; height: auto; overflow: visible; }
+.inc-guia { stroke: var(--line); stroke-width: 1; opacity: 0.6; }
+.inc-base { stroke: var(--line); stroke-width: 1; }
+.inc-ano { fill: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.inc-linha path { fill: none; stroke: var(--pb-cor); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+.inc-linha circle { fill: var(--pb-cor); }
+.inc-linha text { fill: var(--pb-cor); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.inc-linha .inc-nome { font-weight: 600; }
+/* o impresso quase não muda: fica em cinza, para a troca entre internet e rádio, TV e vídeo saltar */
+.inc-linha.pb-fisica { --pb-cor: var(--muted); }
+.inc-linha.pb-fisica path { stroke-width: 2.5; opacity: 0.7; }
+.inc-cruza, .inc-nota circle { fill: none; stroke: var(--fg); stroke-width: 1.5; }
+.inc-nota { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 13.5px; color: var(--muted); }
+.inc-nota svg { flex: none; }
+.cargos-texto h3 strong {
+  font-weight: 700;
+  background: linear-gradient(color-mix(in srgb, var(--amarelo-400) 48%, transparent), color-mix(in srgb, var(--amarelo-400) 48%, transparent)) no-repeat 0 88% / 100% 0.42em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.cargos-texto .vt-contexto + .vt-nota { margin-top: 10px; }
 
 /* ---------- P5: tela da urna ---------- */
 .grafico-legenda { display: grid; grid-template-columns: minmax(0, 250px) minmax(0, 1fr); gap: 28px; align-items: center; }
@@ -454,7 +490,14 @@
   /* os gráficos de linhas largas (dois painéis, escada) rolam de lado em vez de se espremer */
   .secao .vt-grafico:has(.dois-paineis, .escada) { overflow-x: auto; overscroll-behavior-x: contain; }
   .secao .vt-grafico .dois-paineis, .secao .vt-grafico .escada { min-width: 640px; }
-  .grafico-legenda, .grade-tipos { grid-template-columns: 1fr; }
+  .grafico-legenda { grid-template-columns: 1fr; }
+  /* no celular, o nome do cargo vai para cima da barra; a parte no gasto fica à direita */
+  .barras-prop { --pb-colunas: minmax(0, 1fr) 5.5em; }
+  .pb-cabeca { font-size: 12.5px; }
+  .cargos-ano.p9-serie { grid-template-columns: minmax(0, 1fr); row-gap: 20px; }
+  .pb-cabeca > span:first-child { display: none; }
+  .pb-linha { row-gap: 6px; }
+  .pb-rotulo { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; }
   .grafico-legenda figcaption { grid-column: 1; }
   .legenda-renovacao { grid-template-columns: 1fr; }
 }
@@ -494,8 +537,10 @@
   .js [data-revelar]:not([data-in]) .ini-degrau-valor { opacity: 0; }
   .js .bf-pub { transition: transform 1100ms var(--ease-expo); transition-delay: calc(var(--i) * 120ms + 150ms); }
   .js [data-revelar]:not([data-in]) .bf-pub { transform: scaleX(0); }
-  .js .grade-tipos-celulas i { transition: opacity 300ms ease, transform 500ms var(--ease-out); transition-delay: calc(var(--i) * 9ms + 150ms); }
-  .js [data-revelar]:not([data-in]) .grade-tipos-celulas i { opacity: 0; transform: translateY(-10px) rotate(-8deg); }
+  .js .pb-linha .pb-barra { transition: clip-path 1000ms var(--ease-expo); transition-delay: calc(var(--i) * 120ms + 150ms); clip-path: inset(0 0 0 0); }
+  .js [data-revelar]:not([data-in]) .pb-linha .pb-barra { clip-path: inset(0 100% 0 0); }
+  .js .inclinacao .inc-linha { transition: opacity 700ms var(--ease-out) 200ms; }
+  .js [data-revelar]:not([data-in]) .inclinacao .inc-linha { opacity: 0; }
   .js .tela-casas .cheia { transition: background-color 200ms steps(1); transition-delay: calc(var(--i) * 350ms + 500ms); }
   .js [data-revelar]:not([data-in]) .tela-casas .cheia { background: transparent; }
   .js .cadeira { transition: opacity 300ms ease; transition-delay: calc(var(--i) * 5ms + 100ms); }
@@ -681,14 +726,6 @@
 .bl-nota, .vt-nota { margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); max-width: 64ch; }
 .vt-nota { margin: 0; }
 
-/* ---------- P8: colunas por quarto de dinheiro público ---------- */
-.colunas-taxa ol { height: 280px; }
-.colunas-taxa .ini-degrau:last-child .ini-degrau-barra { background: var(--tinta); }
-.colunas-taxa .ini-degrau.destaque .ini-degrau-barra { background: var(--corrige); }
-.colunas-taxa .ini-degrau.sem-bens { margin-left: 0; }
-.colunas-taxa .ini-degrau-barra { background: var(--tinta); }
-.colunas-taxa .ini-degrau-valor { color: var(--fg); }
-.colunas-taxa .escada-eixo { padding-left: calc(100% / 5); padding-right: 0; }
 
 /* ---------- plenário: estreantes ano a ano ---------- */
 .tendencia-estreantes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; margin-bottom: 32px; }
