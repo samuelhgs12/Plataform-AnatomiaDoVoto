@@ -15,7 +15,7 @@ import {
   disputaDeCandidatos, disputaEmOrdem, ehMajoritarioP2, escada, escadaDeCandidatos, escadaDeVotos, eixoSerie, fraseSerie, escadaPosicoes, frasePosicao,
   juntarPatrimonio, legendaMetade, legendaParteCidades, legendaPrefeito, LISTAS, listaDeCandidatos, listaDoRecorte, medianasDeCandidatos,
   medianasDoRecorte, metadeDaCidade, metadeMaisRica, MINIMO_CANDIDATOS, cardDoTopo, cardOutraVariante, vezesPatrimonio, posicaoDoEleito, rotuloRespostaP2, quemTinha, recorteDaDisputa, rotuloSemCargo,
-  serieDisputa, serieMaisRico, serieMetade, serieMetadeCidade, tituloP2, topoDaComposicao, valorTipico, vitoriaDoMaisRico,
+  respostaPorVitoria, rotuloSerieP2, serieDisputa, serieMaisRico, serieMetade, serieMetadeCidade, tituloP2, topoDaComposicao, unidadeVitoria, valorTipico, vitoriaDoMaisRico,
   type Degrau, type FiltroP2, type LinhaDecil, type LinhaDisputa, type LinhaLista, type LinhaMedianas, type LinhaPares, type LinhaPessoa,
   type LinhaPosicao, type LinhaVereadorCidade, type PosicaoEleito,
 } from "@/lib/patrimonio";
@@ -40,7 +40,9 @@ const seloPosicao = (p: PosicaoEleito | null) => (!p ? "—" : p.categoria === "
  * estado (deputados), a parte dos eleitos que estava na metade mais rica dos candidatos, numa escala divergente com o
  * neutro em 50–60%; para prefeito, onde o eleito estava no patrimônio (o mais rico, o 2º, abaixo), com marca quando ele
  * já era prefeito. Embaixo: a escada, eleitos × não eleitos, quem são os eleitos, os candidatos e a série ao longo do
- * tempo (com e sem quem já tinha o cargo); a frase dos pares fica em "Como calculamos". Com uma cidade escolhida, tudo é da cidade. `?semcargo=1` tira quem já tinha o cargo.
+ * tempo (com e sem quem já tinha o cargo); a frase dos pares fica em "Como calculamos". Com uma cidade escolhida, tudo é da cidade.
+ * Sem estado escolhido (quem chega da página inicial), o painel soma os seis estados: a mesma escada da página inicial,
+ * sem o patrimônio típico (as medianas são de cada estado) e sem a lista de candidatos (só por estado). `?semcargo=1` tira quem já tinha o cargo.
  * Dados: tabelas pat_* de /api/analises/q2 (estado) ou, na cidade, a lista de candidatos + pat_cidade_<ano>; as contas
  * estão em src/lib/patrimonio.ts.
  */
@@ -54,7 +56,8 @@ export async function VisaoPatrimonio({ menu, sp }: { menu: ReactNode; sp: SP })
   const [dadosMun, dadosMapa, dadosPainel, dadosLista] = await Promise.all([
     lerAnalise("municipios", ["municipios"]),
     lerAnalise("q2", majoritario ? ["pat_disputas"] : ["pat_decis", ...(cargo === "Vereador" ? ["pat_vereador"] : [])]),
-    pedidoUf ? lerAnalise("q2", [...(majoritario ? ["pat_posicoes"] : []), "pat_medianas", "pat_pares"]) : Promise.resolve(null),
+    // sem estado também: a escada e os pares dos seis estados juntos (as medianas só servem a um estado)
+    lerAnalise("q2", [...(majoritario ? ["pat_posicoes"] : []), ...(pedidoUf ? ["pat_medianas"] : []), "pat_pares"]),
     pedidoUf && !um(sp.mun) ? lerAnalise("q2", ["pat_lista"]) : Promise.resolve(null),
   ]);
   const titulo = tituloP2(ano);
@@ -148,28 +151,31 @@ export async function VisaoPatrimonio({ menu, sp }: { menu: ReactNode; sp: SP })
   // vereador numa cidade com poucos candidatos: um ou dois por décimo dariam 0% ou 100%; mostra os votos de cada um
   const poucos = !!(mun && !majoritario && cls && cls.length < MINIMO_CANDIDATOS);
   const porCandidato = cidadeUnica || poucos;
-  const degraus = !uf ? [] : porCandidato ? (recAqui.length ? escadaDeVotos(recAqui) : []) : degrausDe(semCargo);
-  const metade = !majoritario && uf ? metadeMaisRica(degrausDe(semCargo)) : null;
-  const metadeOutra = !majoritario && uf ? metadeMaisRica(degrausDe(!semCargo)) : null;
+  const degraus = porCandidato ? (recAqui.length ? escadaDeVotos(recAqui) : []) : degrausDe(semCargo);
+  const metade = !majoritario ? metadeMaisRica(degrausDe(semCargo)) : null;
+  const metadeOutra = !majoritario ? metadeMaisRica(degrausDe(!semCargo)) : null;
   // a disputa única (prefeito na cidade, governador ou senador no estado): onde estava o eleito
   const disputaUnica = mun && majoritario && cls ? disputaDeCandidatos(cls, { ano, cargo, uf: uf!, id_municipio: mun.id_municipio })
     : umaPorEstado && uf ? disputas.find((d) => d.ano === ano && d.cargo === cargo && d.uf === uf) ?? null : null;
   const posUnica = disputaUnica ? posicaoDoEleito(disputaUnica, { semCargo }) : null;
-  const vitoria = cargo === "Prefeito" && uf && !mun ? vitoriaDoMaisRico(disputas, { anos: [ano], cargo, uf }, { semCargo }) : null;
-  const vitoriaOutra = cargo === "Prefeito" && uf && !mun ? vitoriaDoMaisRico(disputas, { anos: [ano], cargo, uf }, { semCargo: !semCargo }) : null;
+  // "o mais rico venceu?": prefeito no estado ou nos seis; governador e senador nos seis (as eleições da escada juntas)
+  const porVitoria = respostaPorVitoria(cargo, { uf, mun: !!mun });
+  const vitoriaDe = (sc: boolean) => (porVitoria ? vitoriaDoMaisRico(disputas, { anos: anosEscada, cargo, uf }, { semCargo: sc }) : null);
+  const vitoria = vitoriaDe(semCargo);
+  const vitoriaOutra = vitoriaDe(!semCargo);
   const medTab = dadosPainel?.pat_medianas ? comoObjetos<LinhaMedianas>(dadosPainel.pat_medianas) : [];
   const medianas = mun ? (cls ? medianasDeCandidatos(recAqui) : null) : uf ? medianasDoRecorte(medTab, { ano, cargo, uf }, { semCargo }) : null;
   // a composição é sempre por décimos (ou posições), mesmo quando a escada mostra cada candidato (cidade pequena)
-  const grupos = cidadeUnica || !uf ? [] : composicaoEleitos(poucos ? degrausDe(semCargo) : degraus, { majoritario });
+  const grupos = cidadeUnica ? [] : composicaoEleitos(poucos ? degrausDe(semCargo) : degraus, { majoritario });
   // o décimo mais rico (ou o mais rico de cada disputa): a parte dos eleitos e a dos candidatos; sem dado, o card não aparece
   const topoCard = cardDoTopo(topoDaComposicao(grupos), { majoritario });
-  const pares = mun ? (cls ? concordanciaDeCandidatos(recAqui) : null) : uf && dadosPainel?.pat_pares ? concordancia(comoObjetos<LinhaPares>(dadosPainel.pat_pares), { anos: [ano], cargo, uf }, { semCargo }) : null;
+  const pares = mun ? (cls ? concordanciaDeCandidatos(recAqui) : null) : dadosPainel?.pat_pares ? concordancia(comoObjetos<LinhaPares>(dadosPainel.pat_pares), { anos: [ano], cargo, uf }, { semCargo }) : null;
   const listas = dadosLista?.pat_lista ? comoObjetos<LinhaLista>(dadosLista.pat_lista) : null;
   const itens = mun ? (cls ? listaDeCandidatos(recAqui.length ? recAqui : [], lista) : []) : uf && listas ? listaDoRecorte(listas, { ano, cargo, uf }, lista, { semCargo }) : [];
   const disputaInteira = mun && majoritario && cls ? disputaEmOrdem(cls) : null;
   // a série: a cidade (vereador: a metade; prefeito: a posição do eleito) ou o estado
-  const serieDe = (sc: boolean) => (!uf ? null : cargo === "Vereador" ? (mun ? serieMetadeCidade(porCidade, mun.id_municipio, { semCargo: sc }) : serieMetade(decis, cargo, uf, { semCargo: sc }))
-    : !majoritario ? serieMetade(decis, cargo, uf, { semCargo: sc }) : cargo === "Prefeito" && !mun ? serieMaisRico(disputas, cargo, uf, { semCargo: sc }) : null);
+  const serieDe = (sc: boolean) => (cargo === "Vereador" ? (mun ? serieMetadeCidade(porCidade, mun.id_municipio, { semCargo: sc }) : serieMetade(decis, cargo, uf, { semCargo: sc }))
+    : !majoritario ? serieMetade(decis, cargo, uf, { semCargo: sc }) : porVitoria ? serieMaisRico(disputas, cargo, uf, { semCargo: sc }) : null);
   const [serieCom, serieSem] = [serieDe(false), serieDe(true)];
   const linhasSerie = serieCom && serieSem ? [
     { nome: "com todos", pontos: serieCom },
@@ -180,10 +186,10 @@ export async function VisaoPatrimonio({ menu, sp }: { menu: ReactNode; sp: SP })
   const serieUnica = uf && majoritario && (mun || umaPorEstado) ? serieDisputa(disputas, cargo, uf, mun ? mun.id_municipio : null, { semCargo }) : null;
   const anosSerie = anosDoTipo(cargo);
   // ---------- o número da resposta (o painel; a camada Dinheiro não tem cartão sobre o mapa) ----------
-  const resposta = !uf ? null : posUnica ? {
+  const resposta = posUnica ? {
     valor: seloPosicao(posUnica), unidade: frasePosicao(posUnica).replace(/^O eleito era o /, "o eleito era o "),
   } : vitoria ? {
-    valor: pc(vitoria.parte), unidade: `das cidades elegeram o candidato mais rico (${inteiro(vitoria.venceu)} de ${inteiro(vitoria.comparaveis)})`,
+    valor: pc(vitoria.parte), unidade: unidadeVitoria(vitoria, cargo),
   } : metade ? {
     valor: pc(metade.parte), unidade: "dos eleitos estavam na metade mais rica dos candidatos",
   } : null;
@@ -250,13 +256,13 @@ export async function VisaoPatrimonio({ menu, sp }: { menu: ReactNode; sp: SP })
         </div>
       </MapaVivo>
 
-      {uf && <div id="dinheiro-painel" className="painel s12 din p2" key={`p2-${uf}-${mun?.id_municipio}-${ano}-${cargo}-${semCargo}`}>
+      <div id="dinheiro-painel" className="painel s12 din p2" key={`p2-${uf}-${mun?.id_municipio}-${ano}-${cargo}-${semCargo}`}>
         <header className="din-cab s12">
           <div>
-            <p className="din-kicker">{mun ? `Município · ${uf}` : "Estado"} · {cargo} · {ano}</p>
+            <p className="din-kicker">{mun ? `Município · ${uf}` : uf ? "Estado" : "AP, ES, MG, PE, RJ e RR"} · {cargo} · {umaPorEstado && !uf ? `${anosEscada[0]} a ${anosEscada.at(-1)}` : ano}</p>
             <h2>{lugar}</h2>
           </div>
-          {municipal && (
+          {municipal && uf && (
             <EscolhaMunicipio
               opcoes={municipios.filter((m) => m.uf === uf).map((m) => [m.cod_ibge, nomeMun.get(m.id_municipio)!] as [string, string]).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"))}
               atual={mun?.cod_ibge} params={paramsMun}
@@ -272,7 +278,7 @@ export async function VisaoPatrimonio({ menu, sp }: { menu: ReactNode; sp: SP })
           <p className="p2-grande"><b>{resposta?.valor ?? "—"}</b> <span>{resposta?.unidade ?? "sem dado neste recorte"}</span></p>
           {fraseCurta && <p className="p2-frase">{fraseCurta}</p>}
           {degraus.length ? (
-            <EscadaPatrimonio votos={porCandidato} degraus={degraus} titulo={porCandidato ? `Parte dos votos de cada candidato a ${cargoMin} em ${lugar}, ${ano}, do menos ao mais rico` : `Taxa de eleição por grupo de patrimônio declarado, ${cargoMin}, ${lugar}, ${umaPorEstado ? "2006 a 2022" : ano}`} />
+            <EscadaPatrimonio votos={porCandidato} degraus={degraus} titulo={porCandidato ? `Parte dos votos de cada candidato a ${cargoMin} em ${lugar}, ${ano}, do menos ao mais rico` : `Taxa de eleição por grupo de patrimônio declarado, ${cargoMin}, ${lugar}, ${umaPorEstado ? `${anosEscada[0]} a ${anosEscada.at(-1)}` : ano}`} />
           ) : <p className="muted">{mun && posUnica?.categoria === "fora" ? `${frasePosicao(posUnica)}.` : "Sem candidatos comparáveis neste recorte."}</p>}
           {chips("p2-escada")}
         </section>
@@ -324,7 +330,8 @@ export async function VisaoPatrimonio({ menu, sp }: { menu: ReactNode; sp: SP })
                 {mun && cls && cls.length > 2 && <DispersaoPatrimonio cls={recAqui} titulo={`Patrimônio declarado e posição nos votos dos candidatos a ${cargoMin} em ${lugar}, ${ano}`} />}
                 {mun || listas ? (
                   <ListaPatrimonio itens={itens} ano={ano} comCidade={!mun && municipal} titulo={`${LISTAS.find((l) => l.chave === lista)!.rotulo}: ${cargoMin}, ${lugar}, ${ano}`} />
-                ) : <p className="muted">A API não devolveu a lista agora. Recarregue a página para tentar de novo.</p>}
+                ) : !uf ? <p className="muted">As listas são de cada estado: escolha um estado no mapa ou no menu para ver os candidatos.</p>
+                : <p className="muted">A API não devolveu a lista agora. Recarregue a página para tentar de novo.</p>}
               </div>
             </>
           )}
@@ -335,14 +342,14 @@ export async function VisaoPatrimonio({ menu, sp }: { menu: ReactNode; sp: SP })
           <summary>De {anosSerie[0]} a {anosSerie.at(-1)}</summary>
           <p className="muted">{serieUnica ? "Onde estava o eleito em cada eleição" : tituloSerie ?? `${cargo} · ${lugar}`}</p>
           {serieUnica ? <SerieDisputa anos={serieUnica} atual={ano} titulo={`Posição do eleito no patrimônio, ${cargoMin}, ${lugar}, ${anosSerie[0]} a ${anosSerie.at(-1)}`} />
-            : linhasSerie.length ? <SeriePatrimonio linhas={linhasSerie} eixo={eixo} atual={ano} referencia={!majoritario} titulo={`${!majoritario ? "Eleitos na metade mais rica" : "Cidades que elegeram o mais rico"}, ${cargoMin}, ${lugar}, ${anosSerie[0]} a ${anosSerie.at(-1)}`} />
+            : linhasSerie.length ? <SeriePatrimonio linhas={linhasSerie} eixo={eixo} atual={ano} referencia={!majoritario} titulo={`${rotuloSerieP2(cargo)}, ${cargoMin}, ${lugar}, ${anosSerie[0]} a ${anosSerie.at(-1)}`} />
             : <p className="muted">Sem série para este recorte.</p>}
         </details>
         <details id="dinheiro-metodo" className="bloco noite s12 dinheiro-metodo">
           <summary>Como calculamos</summary>
           <ul>{[...METODOLOGIA.p2.calculo.map((t) => (t === fraseParesP2() ? fraseParesP2(pares?.parte, mun ? `de ${lugar}` : cargo === "Vereador" || cargo === "Prefeito" ? "da mesma cidade" : "do mesmo estado") : t)), ...METODOLOGIA.p2.limites].map((t) => <li key={t}>{t}</li>)}</ul>
         </details>
-      </div>}
+      </div>
     </>
   );
 }
