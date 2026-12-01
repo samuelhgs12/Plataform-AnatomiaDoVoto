@@ -192,8 +192,8 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
 
   p8: {
     id: "p8",
-    resposta: "Se eleitos e não eleitos usam dinheiro público e privado de forma diferente: quanto cada grupo recebeu, de onde veio e quantos dependeram dos fundos públicos.",
-    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/mapa?ver=dinheiro&pintar=publico#mapa" }, { rotulo: "Gasto por vaga no mapa, cidade por cidade", href: "/mapa?ver=dinheiro#mapa" }],
+    resposta: "Se quem recebe mais dinheiro público se elege mais: candidatos e eleitos divididos pelos mesmos grupos de dinheiro público. Como contexto, quanto eleitos e não eleitos receberam e de onde veio esse dinheiro, público ou privado.",
+    ondeVer: [{ rotulo: "Ver a resposta no mapa", href: "/mapa?ver=dinheiro&pintar=publico#mapa" }, { rotulo: "O dinheiro de um candidato, no perfil", href: "/candidatos" }, { rotulo: "Gasto por vaga no mapa, cidade por cidade", href: "/mapa?ver=dinheiro#mapa" }],
     anos: "2018–2026",
     cargos: "Todos os cargos titulares",
     dados: ["receita_campanha e fonte_recurso", "candidatura, eleicao, cargo e rotulo_resultado"],
@@ -208,14 +208,17 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
       "A resposta “Sim” ou “Não” só aparece quando a diferença entre os grupos é grande demais para ser acaso (teste estatístico, 95% de confiança) e de pelo menos 20%; com poucos candidatos, a página diz que não dá para afirmar.",
       "Não há dados de receita antes de 2018 na base, por isso não dá para comparar com o tempo em que empresas podiam doar (até 2015).",
       "Valores em reais da época, sem correção pela inflação.",
-      "Página inicial (deputado federal): em cada estado, quem recebeu dinheiro público para a campanha é dividido em quatro grupos do mesmo tamanho, do que recebeu menos ao que recebeu mais; quem não recebeu nada fica à parte. Dinheiro público é o do Fundo Eleitoral e do Fundo Partidário, que os partidos distribuem.",
+      "Eleitos bancados sobretudo por dinheiro privado (mapa, 2018 → 2022): eleitos que entregaram a prestação final e em que mais da metade do que a campanha recebeu (inclusive de outros candidatos) veio de fontes privadas.",
+      "No perfil, a campanha é comparada pela quantia de dinheiro público: em deputado e vereador, pelo grupo em que ficou na mesma disputa (achado pelo valor que recebeu e os limites de cada grupo); em presidente, governador, senador e prefeito, pelo valor de cada candidato da disputa.",
+      "Página inicial e mapa: em cada estado (ou, para vereador, em cada cidade), quem recebeu dinheiro público para a campanha é dividido em quatro grupos de tamanho parecido, do que recebeu menos ao que recebeu mais; quem não recebeu nada fica à parte, e quem não entregou a prestação de contas fica de fora. O gráfico põe os candidatos e os eleitos lado a lado, divididos pelos mesmos grupos: as duas barras têm a mesma largura e mostram proporções. Dinheiro público é o do Fundo Eleitoral e do Fundo Partidário, que os partidos distribuem.",
     ],
     limites: [
       "Não dá para comparar com o tempo em que empresas podiam doar (até 2015): não há receitas antes de 2018 na base.",
       "Com diferença estatística, não quer dizer causa.",
     ],
     sql: ["api/app/analises/q8.sql"],
-    manchete: { padrao: "Entre os candidatos a deputado federal em {ano}, o quarto que mais recebeu dinheiro público se elegeu **{topo} vezes em cada 100**; os outros grupos, no máximo {fora}." },
+    manchete: { padrao: "Os 25% que mais receberam dinheiro público eram {parte} de cada 100 candidatos a deputado federal em {ano}, mas **{topo} dos {eleitos} eleitos**." },
+    cartao: { regua: "Em cada estado, quem recebeu dinheiro público foi dividido em quatro grupos de tamanho parecido, do que menos ao que mais recebeu." },
     contexto: "Andar junto não prova que o dinheiro faz ganhar: os partidos mandam mais dinheiro para quem já tem mais chance.",
   },
 
@@ -462,7 +465,7 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
 
   p9: {
     id: "p9",
-    resposta: "No mapa, quanto as campanhas de cada cargo contrataram em propaganda, cidade por cidade ou no estado, dividido em impresso e de rua, rádio, TV e vídeo, e internet, com as peças de maior valor, de todos os candidatos ou só dos eleitos. No perfil de cada candidato, a mesma divisão para uma campanha, ao lado da campanha típica do mesmo cargo, ano e estado.",
+    resposta: "No mapa, quanto as campanhas de cada cargo contrataram em propaganda, cidade por cidade ou no estado (presidente: o país inteiro, porque a campanha é nacional), dividido em impresso e de rua, rádio, TV e vídeo, e internet, com as peças de maior valor, de todos os candidatos ou só dos eleitos. No perfil de cada candidato, a mesma divisão para uma campanha, ao lado da campanha típica do mesmo cargo, ano e estado.",
     ondeVer: [
       { rotulo: "Ver a resposta no mapa", href: "/mapa?ver=dinheiro&pintar=propaganda#mapa" },
       { rotulo: "A propaganda de um candidato, no perfil", href: "/candidatos" },
@@ -470,19 +473,33 @@ export const METODOLOGIA: Record<IdMetodologia, Metodologia> = {
     anos: "2018–2026",
     cargos: "Todos os cargos titulares",
     dados: ["despesa_campanha e categoria_despesa (categorias de publicidade)", "candidatura, eleicao, cargo e rotulo_resultado", "As descrições das despesas de propaganda, transformadas em peças (santinho, adesivo, Facebook...) pelo dicionário de api/app/nuvem.py"],
-    recorte: ["No mapa: todas as campanhas do cargo na cidade, no estado ou nos seis estados, ou só as dos eleitos", "No perfil: uma campanha por vez", "Prestação final", "Sem transferências", "Valor contratado"],
+    recorte: ["No mapa: todas as campanhas do cargo na cidade, no estado ou nos seis estados, ou só as dos eleitos; presidente, só no país inteiro", "No perfil: uma campanha por vez", "Prestação final", "Sem transferências", "Valor contratado"],
     calculo: [
       "Os valores são o que foi contratado e declarado ao TSE na prestação de contas final, não necessariamente o que foi pago. Não há correção pela inflação, e as doações a outros candidatos ficam de fora.",
       "Impresso e de rua reúne impressos, adesivos, jornais e carros de som; rádio, TV e vídeo reúne programas, vídeos e jingles; internet reúne impulsionamento e páginas. Os tipos e as categorias são oficiais. As peças são estimadas a partir da descrição de cada despesa.",
       "Material recebido pronto do partido, como programas de rádio e TV, não entra nesta conta. Gastar mais não diz quantas pessoas a propaganda alcançou nem se ajudou a eleger.",
+      "Na página inicial, as barras dividem só o dinheiro de propaganda (de cada R$ 100 gastos com propaganda, somando as campanhas do cargo), e a coluna ao lado diz quanto a propaganda pesou em todas as despesas dessas campanhas. Cada cargo aparece na sua eleição mais recente com os seis estados; presidente é a campanha nacional. A campanha típica é a mediana da parte de cada tipo entre as campanhas.",
     ],
     limites: [
       "Gastar mais não diz quantas pessoas a propaganda alcançou nem se ajudou a eleger.",
       "Material recebido pronto do partido não aparece.",
+      "Com poucas campanhas (presidente), a soma pode ser puxada por uma ou duas campanhas grandes; a campanha típica confirma, ou não, a tendência.",
     ],
     sql: ["api/app/queries/pecas_geral.sql", "api/app/queries/pecas_eleitos.sql", "api/app/queries/pecas_municipio.sql", "api/app/queries/propaganda_totais.sql", "api/app/queries/propaganda_categorias.sql", "api/app/analises/q9.sql"],
-    manchete: { padrao: "De cada R$ 100 que as campanhas a {cargo} gastaram em {ano}, **R$ {v1} foram para {t1}**, R$ {v2} para {t2} e R$ {v3} para {t3}." },
-    contexto: "Impresso e de rua reúne santinhos, adesivos, jornais e carros de som.",
+    manchete: {
+      pecas: "Nas campanhas a {cargos}, **{pecas} levam {faixa} de cada R$ 100 da propaganda**. Na de presidente, a internet leva R$ {internet}, e {peca}, {resto}.",
+      tipos: "Nas campanhas a {cargos}, **{tipo} fica com {faixa} de cada R$ 100 da propaganda**. Na de presidente, {tipoPres} fica com R$ {valorPres}.",
+      simples: "Em {ano}, as campanhas a {cargo} puseram **R$ {valor} de cada R$ 100 da propaganda {tipo}**.",
+    },
+    contexto: "Cada cargo aparece na sua eleição mais recente com dados dos seis estados.",
+    cartao: {
+      troca: "Na campanha a {cargo}, **a internet tomou o lugar de rádio, TV e vídeo**: de R$ {dIni} em {anoIni} para R$ {dFim} em {anoFim}, de cada R$ 100 da propaganda.",
+      subida: "Na campanha a {cargo}, a internet foi de **R$ {dIni} em {anoIni} para R$ {dFim} em {anoFim}** de cada R$ 100 da propaganda.",
+      tipica: "Na campanha típica, a internet foi de R$ {dIni} para R$ {dFim}, e rádio, TV e vídeo, de R$ {avIni} para R$ {avFim}.",
+      impulsionamento: "{ano} foi a primeira eleição com impulsionamento pago na internet.",
+      cruzamento: "entre {de} e {ate}, a internet passa rádio, TV e vídeo",
+      cabeca: "{cargo}: de cada R$ 100 gastos com propaganda",
+    },
   },
 
   p10: {

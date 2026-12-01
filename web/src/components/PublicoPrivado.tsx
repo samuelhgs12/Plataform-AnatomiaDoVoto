@@ -1,9 +1,9 @@
 import type { Fatia } from "@/lib/dinheiro";
-import type { ContagemP8, TipicoP8 } from "@/lib/financiamento";
+import type { ContagemP8, LigacaoP8, TipicoP8 } from "@/lib/financiamento";
 import { curto, reais } from "@/lib/format";
 import { BarraEmpilhada } from "./BarraEmpilhada";
+import { CandidatosEleitos } from "./CandidatosEleitos";
 import { Colunas, type Coluna } from "./Colunas";
-import { GradeCem } from "./GradeCem";
 
 /** Os dados da P8, já prontos (src/lib/financiamento.ts): o componente só desenha. */
 export interface DadosP8 {
@@ -18,7 +18,11 @@ export interface DadosP8 {
   /** Grupo pequeno (menos de MINIMO_CADA_100 pessoas, na cidade): a contagem no lugar da grade ("2 de 3 eleitos"). */
   contagens?: { eleitos: ContagemP8 | null; naoEleitos: ContagemP8 | null };
   /** A parte pública na eleição anterior do mesmo tipo e na atual; null sem os dois anos. */
-  anos: { antes: number; depois: number; grupos: { rotulo: string; antes: string; depois: string; seta: { texto: string; classe: string } }[] } | null;
+  anos: {
+    antes: number; depois: number; grupos: { rotulo: string; antes: string; depois: string; seta: { texto: string; classe: string } }[];
+    /** os eleitos bancados sobretudo por dinheiro privado nas duas eleições (tabela privados da q8); null sem ela */
+    privados?: { antes: { n: number; de: number }; depois: { n: number; de: number } } | null;
+  } | null;
   colunas: Coluna[];
   max: number;
   /** Na cidade sem as tabelas dela: sem o recolhido "quem recebeu mais dinheiro público se elegeu mais?". */
@@ -27,6 +31,10 @@ export interface DadosP8 {
   sucessoContagens?: string[];
   /** Prefeito numa cidade: a frase de sim ou não ("O candidato que mais recebeu dinheiro público venceu."). */
   sucessoFrase?: string;
+  /** Candidatos × eleitos por grupo de dinheiro público (ligacaoP8): a resposta, primeiro; null onde não cabe (cidade pequena, prefeito). */
+  ligacao?: LigacaoP8 | null;
+  /** "a partir de R$ 200 mil a 631 mil, conforme o estado": a entrada nos 25% que mais receberam. */
+  entradaTopo?: string | null;
   /** Cargo, lugar e ano, para os títulos dos gráficos (leitores de tela). */
   recorte: string;
 }
@@ -36,13 +44,13 @@ const valorOuTraco = (v: number | null) => (v === null ? "—" : reais(v));
 const valorCurto = (v: number | null) => (v === null ? "—" : `R$ ${curto(v)}`);
 
 /**
- * Pergunta 8 na camada Dinheiro do mapa: eleitos × não eleitos, sempre no público e no privado. À esquerda (8 colunas),
- * a resposta e as duas barras com uma legenda só; à direita (4), o candidato típico e quantos de cada 100 tiveram a
- * maioria do dinheiro pública; embaixo, a parte pública na eleição anterior e na atual e, recolhido, quem recebeu
- * mais dinheiro público se elegeu mais. Componente de servidor, sem JS.
+ * Pergunta 8 na camada Dinheiro do mapa (recursos públicos × sucesso eleitoral). Primeiro, aberta, a resposta: quem
+ * recebeu mais dinheiro público se elegeu mais? (o gráfico candidatos → eleitos, o mesmo da página inicial; na cidade
+ * pequena, as contagens; para prefeito na cidade, a frase de sim ou não). Depois, como contexto, eleitos × não eleitos:
+ * à esquerda (8 colunas) o eleito típico em vezes e as duas barras de origem do dinheiro (somas de todos), à direita (4)
+ * o candidato típico; embaixo, a parte pública na eleição anterior e na atual. Componente de servidor, sem JS.
  */
 export function PublicoPrivado({ d }: { d: DadosP8 }) {
-  const temMaioria = d.maioria.eleitos !== null && d.maioria.naoEleitos !== null;
   const temTipicos = !!d.tipicos.eleito || !!d.tipicos.naoEleito;
   const tipico = (rotulo: string, t: TipicoP8 | null, destaque: boolean) => (
     <div className={destaque ? "on" : undefined} role="group" aria-label={`${rotulo}: ${valorOuTraco(t?.total ?? null)}`}>
@@ -52,8 +60,26 @@ export function PublicoPrivado({ d }: { d: DadosP8 }) {
   );
   return (
     <>
-      <section id="p8-resposta" className={`bloco noite s12 p8-resposta${temTipicos || temMaioria ? " din-oito" : ""}`}>
-        <p className="din-kicker">Eleitos × não eleitos</p>
+      {!d.semSucesso && (
+        <section id="p8-sucesso" className="bloco noite s12 p8-sucesso">
+          <h3>Quem recebeu mais dinheiro público se elegeu mais?</h3>
+          {d.ligacao ? (
+            <>
+              <p className="p8-sucesso-frase">{d.ligacao.frase}</p>
+              <CandidatosEleitos
+                l={d.ligacao} entrada={d.entradaTopo ?? null}
+                descricao={`${d.recorte}: dos ${d.ligacao.candidatos} candidatos, ${d.ligacao.candidatosTopo} estavam entre os 25% que mais receberam dinheiro público; dos ${d.ligacao.eleitos} eleitos, ${d.ligacao.eleitosTopo}. ${d.ligacao.nota}.`}
+              />
+              <p className="p8-sucesso-nota">Quem recebeu dinheiro público foi dividido em quatro grupos de tamanho parecido, comparando cada candidato com os da mesma disputa. Andar junto não prova que o dinheiro elege: os partidos dão mais a quem já tem chance.</p>
+            </>
+          ) : d.sucessoFrase ? <p>{d.sucessoFrase}</p>
+            : d.sucessoContagens ? <ul className="p8-contagens">{d.sucessoContagens.map((l) => <li key={l}>{l}</li>)}</ul>
+            : <Colunas titulo={`Parte dos candidatos que se elegeu, por quanto dinheiro público receberam, ${d.recorte}`} max={d.max} casas={(p) => (p > 0 && p < 0.01 ? 1 : 0)} colunas={d.colunas} />}
+        </section>
+      )}
+
+      <section id="p8-resposta" className={`bloco noite s12 p8-resposta${temTipicos ? " din-oito" : ""}`}>
+        <p className="din-kicker">De onde veio o dinheiro</p>
         {d.resposta ? (
           <>
             <p className="p8-grande"><b>{d.resposta.numero}</b></p>
@@ -68,57 +94,41 @@ export function PublicoPrivado({ d }: { d: DadosP8 }) {
         </ul>
       </section>
 
-      {(temTipicos || temMaioria) && (
+      {temTipicos && (
         <aside className="numeros-lado s12 din-quatro" aria-label={`Eleitos e não eleitos em números, ${d.recorte}`}>
-          {temTipicos && (
-            <section className="bloco noite">
-              <h3>Candidato típico recebeu</h3>
-              <div className="din-tipicos">
-                {tipico(d.rotulosTipicos?.eleito ?? "Eleito", d.tipicos.eleito, true)}
-                {tipico(d.rotulosTipicos?.naoEleito ?? "Não eleito", d.tipicos.naoEleito, false)}
-              </div>
-            </section>
-          )}
-          {temMaioria && (
-            <section className="bloco noite">
-              <h3>Maioria do dinheiro foi pública</h3>
-              <div className="p8-grades">
-                {/* um valor por grupo, o mesmo na grade e na legenda */}
-                {([["eleitos", "Eleitos", d.maioria.eleitos!, d.contagens?.eleitos], ["não eleitos", "Não eleitos", d.maioria.naoEleitos!, d.contagens?.naoEleitos]] as const).map(([quem, Quem, parte, conta], i) => conta ? (
-                  <p key={quem} className="p8-contagem"><b>{conta.n} de {conta.de}</b> {quem}</p>
-                ) : (
-                  <figure key={quem}>
-                    <GradeCem destaque={i === 0} parte={parte} titulo={`${Quem} com a maioria do dinheiro pública, ${d.recorte}`} />
-                    <figcaption>{Math.round(parte * 100)} de cada 100 {quem}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            </section>
-          )}
+          <section className="bloco noite">
+            <h3>Candidato típico recebeu</h3>
+            <div className="din-tipicos">
+              {tipico(d.rotulosTipicos?.eleito ?? "Eleito", d.tipicos.eleito, true)}
+              {tipico(d.rotulosTipicos?.naoEleito ?? "Não eleito", d.tipicos.naoEleito, false)}
+            </div>
+            <p className="p8-sucesso-nota">Típico: o candidato do meio (mediana), somando todas as fontes.</p>
+          </section>
         </aside>
       )}
 
       {d.anos && (
         <section id="p8-anos" className="bloco noite s12 p8-anos">
-          <h3>Parte pública: {d.anos.antes} → {d.anos.depois}</h3>
+          <h3>{d.anos.antes} → {d.anos.depois}</h3>
           <div className="din-anos-p8">
             {d.anos.grupos.map((g) => (
               <div key={g.rotulo}>
-                <small>{g.rotulo}</small>
+                <small>Parte pública · {g.rotulo.toLowerCase()}</small>
                 <p className="p8-ano-linha"><span>{g.antes}</span> → <b>{g.depois}</b></p>
                 <p className={`delta${g.seta.classe ? ` ${g.seta.classe}` : ""}`}>{g.seta.texto}</p>
               </div>
             ))}
+            {d.anos.privados && (
+              <div>
+                <small>Eleitos bancados sobretudo por dinheiro privado</small>
+                <p className="p8-ano-linha"><span>{d.anos.privados.antes.n}</span> → <b className="neutro">{d.anos.privados.depois.n}</b></p>
+                <p className="delta">de {d.anos.privados.antes.de} e {d.anos.privados.depois.de} eleitos · mais da metade do dinheiro veio de fontes privadas</p>
+              </div>
+            )}
           </div>
         </section>
       )}
 
-      {!d.semSucesso && <details id="p8-sucesso" className="bloco noite s12 p8-recolhido">
-        <summary>E quem recebeu mais dinheiro público se elegeu mais?</summary>
-        {d.sucessoFrase ? <p>{d.sucessoFrase}</p>
-          : d.sucessoContagens ? <ul className="p8-contagens">{d.sucessoContagens.map((l) => <li key={l}>{l}</li>)}</ul>
-          : <Colunas titulo={`Parte dos candidatos que se elegeu, por quanto dinheiro público receberam, ${d.recorte}`} max={d.max} casas={(p) => (p > 0 && p < 0.01 ? 1 : 0)} colunas={d.colunas} />}
-      </details>}
     </>
   );
 }

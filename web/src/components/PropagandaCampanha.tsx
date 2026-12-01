@@ -1,14 +1,13 @@
 import type { CarreiraItem } from "@/lib/types";
-import { inteiro, reais } from "@/lib/format";
+import { inteiro, pct, reais } from "@/lib/format";
 import {
-  analisar, barraPecas, comparacao, composicaoPorTipo, grupo, legendaTipica, linhaNada, manchetePecas, mostrarBarra, mostrarNuvem,
-  nomearPredominantes, numerosDestaque, parteTabela, parteTexto, reaisCentavos, resumoPropaganda, tabelaCategorias, tabelaPecas,
-  tipicasPorTipo, NOTA_DESPESA_DUPLA, temDespesaDupla, totalTabela, type Analise, type GrupoTabela, type LinhaParcelas, type LinhaReferencia,
-  type Propaganda, type TotalTabela,
+  analisar, comparacaoPorTipo, composicaoPorTipo, descricaoComparacao, grupo, linhaPecas, mancheteCampanha, mostrarNuvem,
+  nomearPredominantes, numerosDestaque, ORDEM_BLOCO, parteTabela, pedacosPropaganda, reaisCentavos, resumoPropaganda, tabelaCategorias,
+  tabelaPecas, tipicasPorTipo, tipoComum, tituloComparacao, NOTA_DESPESA_DUPLA, temDespesaDupla, totalTabela, type Analise, type GrupoTabela,
+  type LinhaParcelas, type LinhaReferencia, type Propaganda, type TotalTabela,
 } from "@/lib/propaganda";
 import { montarNuvem, type Nuvem } from "@/lib/nuvem";
 import { BarrasH } from "./BarrasH";
-import { BarraPecas } from "./BarraPecas";
 import { NuvemPalavras } from "./NuvemPalavras";
 import { METODOLOGIA } from "@/lib/metodologia";
 
@@ -42,13 +41,18 @@ export function PropagandaCampanha({ campanhas, escolhida, hrefDe, referencias =
               <p className="muted" style={{ margin: "4px 0 0" }}>
                 {resumo.length} campanhas desde 2018. Clique numa delas para ver em que a propaganda foi gasta.
               </p>
-              <BarrasH compacto titulo="Quanto cada campanha contratou em propaganda" linhas={resumo.map((x) => ({
+              {/* como a lista do bloco de dinheiro: a barra de cada campanha dividida, aqui pelos três tipos */}
+              <BarrasH compacto titulo="Quanto cada campanha contratou em propaganda" linhas={resumo.map((x, i) => ({
                 chave: String(x.id), rotulo: `${x.ano} · ${x.cargo}`, detalhe: x.eleito ? "eleito" : "não eleito",
                 valor: x.propagandaCentavos ?? 0, classe: "pp-fis",
+                pedacos: pedacosPropaganda(campanhas[i].p).map((t) => ({ rotulo: t.rotulo, valor: t.centavos, classe: t.classe })),
                 texto: x.propagandaCentavos === null ? "sem dados" : r$(x.propagandaCentavos),
-                subtexto: x.parteDoTotal !== null && x.propagandaCentavos ? `${parteTexto(x.parteDoTotal)} das despesas` : undefined,
+                subtexto: x.parteDoTotal !== null && x.propagandaCentavos ? `${pct(x.parteDoTotal, 0)} das despesas` : undefined,
                 href: hrefDe(x.id), atual: x.id === atual.c.id_candidatura,
               }))} />
+              <div className="legend" aria-hidden="true">
+                {ORDEM_BLOCO.map((g) => <span key={g}><i className={grupo(g).classe} />{tipoComum(g).legenda}</span>)}
+              </div>
             </>
           )}
           <Conteudo c={atual.c} p={atual.p} referencias={referencias} parcelas={parcelas} />
@@ -91,28 +95,28 @@ function ComPropaganda({ c, a, nuvem, referencias, parcelas }: {
 }) {
   const tipos = composicaoPorTipo(a);
   const pecas = nuvem.todos;
-  // sem peças (API anterior à nuvem), a manchete volta a ser a categoria do TSE de maior valor
-  const manchete = manchetePecas(pecas, tipos, a.propagandaCentavos) ?? `${nomearPredominantes(a.predominantes)}.`;
-  const numeros = numerosDestaque(tipos, a.propagandaCentavos, a.totalCentavos);
   const tipicas = tipicasPorTipo(referencias, c, parcelas);
-  const nada = linhaNada(tipos, a.propagandaCentavos, pecas, tipicas);
-  const barra = barraPecas(tipos, pecas, a.propagandaCentavos, tipicas);
-  const comBarra = mostrarBarra(barra);
-  const cmp = comparacao(referencias, c, tipos, comBarra, parcelas);
+  const manchete = mancheteCampanha(c, tipos, pecas, tipicas);
+  const numeros = numerosDestaque(tipos, a.propagandaCentavos, a.totalCentavos);
+  const linhas = comparacaoPorTipo(tipos, tipicas);
+  const comTipica = linhas.some((l) => l.tipica !== null);
+  const sobrePecas = linhaPecas(pecas, a.propagandaCentavos);
   const comNuvem = mostrarNuvem(pecas);
   const total = totalTabela(a);
   const porPeca = tabelaPecas(tipos, pecas, a.propagandaCentavos);
   return (
     <>
+      <hr className="pp-separador" />
       <div className={`pp-resposta${comNuvem ? " com-nuvem" : ""}`}>
         <div>
-          <p className="resposta-curta longa">{manchete}</p>
-          <div className={`pp-numeros ${numeros.grupo ? grupo(numeros.grupo).classe : ""}`}>
+          {/* a manchete em frase, com o destaque marcado como nas manchetes da página inicial */}
+          <p className="pp-manchete">
+            {manchete ? <>{manchete.antes}<strong>{manchete.destaque}</strong>{manchete.depois}</> : `${nomearPredominantes(a.predominantes)}.`}
+          </p>
+          <div className="pp-numeros">
             <p><b>{numeros.total}</b><span>contratados em propaganda</span></p>
             {numeros.parte && <p><b>{numeros.parte}</b><span>de tudo que a campanha gastou</span></p>}
           </div>
-          {nada && <p className="pp-linha">{nada}</p>}
-          {cmp && <p className="pp-linha">{cmp}</p>}
         </div>
         {comNuvem && (
           <div className="pp-nuvem">
@@ -121,12 +125,28 @@ function ComPropaganda({ c, a, nuvem, referencias, parcelas }: {
           </div>
         )}
       </div>
-      {comBarra && (
-        <>
-          <hr className="pp-separador" />
-          <BarraPecas barra={barra} legenda={legendaTipica(barra, tipicas, c)} />
-        </>
-      )}
+      {/* esta campanha e a típica, tipo a tipo: duas barras por linha, de 0 a R$ 100 da propaganda */}
+      <figure className="pp-comparacao">
+        <figcaption className="pp-comp-titulo">{tituloComparacao(tipicas, c)}</figcaption>
+        <div role="img" aria-label={descricaoComparacao(linhas)}>
+          {linhas.map((l) => (
+            <div key={l.grupo} className="pp-comp-linha" aria-hidden="true">
+              <span className="pp-comp-nome"><i className={l.classe} />{l.rotulo}</span>
+              <span className="pp-comp-barras">
+                <span className="pp-comp-trilho"><i className={l.classe} style={{ width: `${l.esta}%` }} /></span>
+                {l.tipica !== null && <span className="pp-comp-trilho pp-comp-tipica"><i style={{ width: `${l.tipica}%` }} /></span>}
+              </span>
+              <span className={`pp-comp-num${l.esta > 0 ? "" : " zero"}`}><b>R$ {l.esta}</b>{l.tipica !== null && <small>típica R$ {l.tipica}</small>}</span>
+            </div>
+          ))}
+        </div>
+        <p className="pp-comp-legenda" aria-hidden="true">
+          <span><i className="pp-comp-esta" />esta campanha</span>
+          {comTipica && <span><i className="pp-comp-tip" />campanha típica</span>}
+          <span>de cada R$ 100 da propaganda</span>
+        </p>
+      </figure>
+      {sobrePecas && <p className="pp-linha">{sobrePecas}</p>}
       <p className="muted pp-nota">Valor contratado declarado ao TSE; não inclui material recebido pronto do partido.</p>
       <details>
         <summary>Ver o valor de cada peça</summary>

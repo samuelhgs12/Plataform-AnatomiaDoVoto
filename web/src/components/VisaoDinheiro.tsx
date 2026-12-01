@@ -11,15 +11,16 @@ import {
   diferencaRelativa, ehMunicipal, fatias, seloValor, seta, escolhaMapaDinheiro, hrefMapaDinheiro, legendaCidade, legendaPorFaixas, ordemCandidatos, ordenarCandidatos,
   MEDIDAS_ANOS, MEIAS, medidaDe, SECOES, type Secao, ORDENS_CANDIDATOS, ordenarLinhas, origemDoDinheiro, opcoesMunicipio, ufDoMunicipio, referenciaDoPorte, telaDe, TITULO_TELA, textoValor, unidade, valorCidade, valorDoEstado, valorDoPorte, variacaoNominal,
   anosDoCargo, COR_FAIXA, medidasNosAnos, partidosDeCandidatos, partidosDoRecorte, quartisDeCandidatos, quartisDoRecorte, totalPartidos,
-  caminhoPecas, cargoDeCandidatos, cargosComForaDaDisputa, cargosDoRecorte, cargosDoAno, foraDoRecorte, hrefLegislativoCusto, deCada100, fraseDependeram, parteDependeu, maioresDeCandidatos, maioresDoRecorte, MINIMO_CADA_100, parteDoTotal, QUEM, quemDe, textoDependeram, totalFundos,
+  caminhoPecas, ehNacional, parteDaPropagandaNacional, cargoDeCandidatos, cargosComForaDaDisputa, cargosDoRecorte, cargosDoAno, foraDoRecorte, hrefLegislativoCusto, deCada100, fraseDependeram, parteDependeu, maioresDeCandidatos, maioresDoRecorte, MINIMO_CADA_100, parteDoTotal, QUEM, quemDe, textoDependeram, totalFundos,
   type Aba, type LinhaCargo, type LinhaDespesa, type LinhaMaior, type LinhaPartido, type LinhaQuartil, type RecorteTabela,
 } from "@/lib/dinheiro";
 import { montarNuvem, type TermoNuvem } from "@/lib/nuvem";
 import { mostrarNuvem } from "@/lib/propaganda";
+import type { LinhaPropaganda } from "@/lib/inicio";
 import { calculoMapaDinheiro } from "@/lib/metodologia";
 import { naRegua, type FichaDica } from "@/lib/dica";
 import {
-  colunasSucessoP8, fontesPorResultado, p8DaCidade, type LinhaCidadeP8, colunasSucessoCidade, contagensSucesso, frasePrefeitoDaCidade, prefeitoDaCidade, sucessoDaCidade, type LinhaCidadePrefeito, type LinhaCidadeSucesso, fraseP8, GRUPOS_P8, gruposP8, maioriaPublica, NOME_UF, partePublica, partePublicaNosAnos, setaPP, tipicosP8,
+  colunasSucessoP8, entradaDoTopo, fontesPorResultado, ligacaoP8, privadosNosAnos, type LinhaPrivados, p8DaCidade, sucessoPorFaixa as sucessoPorFaixaP8, type LinhaCidadeP8, colunasSucessoCidade, contagensSucesso, frasePrefeitoDaCidade, prefeitoDaCidade, sucessoDaCidade, type LinhaCidadePrefeito, type LinhaCidadeSucesso, fraseP8, GRUPOS_P8, gruposP8, maioriaPublica, NOME_UF, partePublica, partePublicaNosAnos, setaPP, tipicosP8,
   type LinhaFaixa as LinhaFaixaQ8, type LinhaFontes, type LinhaMediana, type LinhaSucesso,
 } from "@/lib/financiamento";
 import { brlCentavos, compacto, inteiro, pct, reais } from "@/lib/format";
@@ -64,6 +65,9 @@ const QUINTOS = ["q0", "q1", "q2", "q3", "q4"];
 
 export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
   const { ano, cargo, porte, pintar } = escolhaMapaDinheiro(sp);
+  // presidente (só na pergunta 9): a campanha é nacional, então não há estado nem cidade, e a parte da propaganda no
+  // gasto vem da q9 (a tabela despesas é dos seis estados)
+  const nacional = ehNacional(cargo);
   // a tela: a pergunta 1, a 8 (dinheiro público e privado) ou a 9 (em que se gastou); a 2 é a VisaoPatrimonio
   const tela = telaDe(pintar);
   const aba: Aba = abaDe(tela);
@@ -80,7 +84,7 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
   // a P8 numa cidade (prefeito e vereador) lê também a tabela cidades do q8, numa chamada à parte: se a API ainda não a
   // tiver, o resto do q8 continua vindo
   const p8Cidade = tem("p8") && municipal && (cargo === "Prefeito" || cargo === "Vereador") && !!um(sp.mun);
-  const [dados, dadosDespesas, dadosPerguntas, dadosQ8, dadosQ8Cidades, dadosQ8Sucesso] = await Promise.all([
+  const [dados, dadosDespesas, dadosPerguntas, dadosQ8, dadosQ8Cidades, dadosQ8Sucesso, dadosQ9, dadosPrivados] = await Promise.all([
     lerAnalise("municipios", ["municipios", "resumo", "estados"]),
     lerAnalise("dinheiro", ["despesas"]),
     lerAnalise("dinheiro", ["partidos", "quartis", "cargos", "maiores"]),
@@ -89,6 +93,9 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
     p8Cidade ? lerAnalise("q8", ["cidades"]) : Promise.resolve(null),
     // "quem recebeu mais dinheiro público se elegeu mais?" na cidade: vereador em quartos, prefeito em sim ou não
     p8Cidade ? lerAnalise("q8", [cargo === "Prefeito" ? "cidades_prefeito" : "cidades_sucesso"]) : Promise.resolve(null),
+    nacional ? lerAnalise("q9", ["geral"]) : Promise.resolve(null),
+    // os eleitos bancados sobretudo por dinheiro privado: pedido à parte, para uma API sem essa tabela não derrubar o resto da P8
+    tem("p8") && !p8Cidade ? lerAnalise("q8", ["privados"]) : Promise.resolve(null),
   ]);
   if (!dados?.resumo || !dados.estados || !dados.municipios) {
     return (
@@ -109,7 +116,7 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
   const estados = comoObjetos<LinhaEstado>(dados.estados);
   const despesas = dadosDespesas?.despesas ? comoObjetos<LinhaDespesa>(dadosDespesas.despesas) : null;
   const ufs = [...new Set(municipios.map((m) => m.uf))].sort();
-  const uf = ufs.find((u) => u === um(sp.uf));
+  const uf = nacional ? undefined : ufs.find((u) => u === um(sp.uf));
   // a cidade vem pelo código do IBGE, que é o mesmo no mapa e na API (o id_municipio muda a cada carga do banco)
   const mun = municipal && uf ? municipios.find((m) => m.uf === uf && m.cod_ibge === um(sp.mun)) : undefined;
   // a cidade escolhida na lista dos seis estados chega sem o estado: abre o estado dela
@@ -118,7 +125,7 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
   const codDe = new Map(municipios.map((m) => [m.id_municipio, m.cod_ibge]));
   const href = (novo: Parameters<typeof hrefMapaDinheiro>[1], ancora?: string) => hrefMapaDinheiro({ ano, cargo, uf, mun: mun?.cod_ibge, porte, pintar, ord, quem }, novo, ancora);
   const nomeMun = new Map(municipios.map((m) => [m.id_municipio, nomeProprio(m.nome)]));
-  const lugar = mun ? nomeMun.get(mun.id_municipio)! : uf ? NOME_UF[uf] ?? uf : "Os seis estados";
+  const lugar = mun ? nomeMun.get(mun.id_municipio)! : uf ? NOME_UF[uf] ?? uf : nacional ? "Brasil" : "Os seis estados";
   const doAno = new Map(resumo.filter((x) => x.ano === ano).map((x) => [x.id_municipio, x]));
   const linhaMun = mun ? doAno.get(mun.id_municipio) : undefined;
   const cargoMin = cargo.toLowerCase();
@@ -138,7 +145,7 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
     const selo = uf ? seloValor(v, aba) : "";
     return {
       uf: u, classe: uf ? corPorFaixas(v, faixasUf) : "dinheiro-neutro", href: href({ uf: u === uf ? null : u }), sigla: u, valor: uf ? selo || "—" : "",   // o selo do estado alarga para caber (seloUf)
-      descricao: uf ? `${NOME_UF[u] ?? u}: ${textoValor(v, aba, cargo)} ${unidade(aba, cargo)} em ${ano}` : `Selecionar ${NOME_UF[u] ?? u}`,
+      descricao: uf ? `${NOME_UF[u] ?? u}: ${textoValor(v, aba, cargo)} ${unidade(aba, cargo)} em ${ano}` : nacional ? `${NOME_UF[u] ?? u}: a campanha a presidente não se divide por estado` : `Selecionar ${NOME_UF[u] ?? u}`,
       ficha: uf ? ficha : undefined,
     };
   });
@@ -284,7 +291,10 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
     const faixasCidade = vereadorCidade && fCidade ? sucessoDaCidade(vereadorCidade, fCidade) : null;
     const prefeitoCidade = p8NaCidade && fCidade && cargo === "Prefeito" && dadosQ8Sucesso?.cidades_prefeito
       ? prefeitoDaCidade(comoObjetos<LinhaCidadePrefeito>(dadosQ8Sucesso.cidades_prefeito), fCidade) : null;
-    const sucesso = faixasCidade && vereadorCidade && fCidade ? colunasSucessoCidade(vereadorCidade, fCidade) : colunasSucessoP8(comoObjetos<LinhaSucesso>(dadosQ8.sucesso), f);
+    const linhasSucesso = comoObjetos<LinhaSucesso>(dadosQ8.sucesso);
+    const sucesso = faixasCidade && vereadorCidade && fCidade ? colunasSucessoCidade(vereadorCidade, fCidade) : colunasSucessoP8(linhasSucesso, f);
+    // a resposta, primeiro: candidatos × eleitos por grupo (no estado ou nos seis; na cidade, só vereador e sem grupo pequeno)
+    const ligacao = faixasCidade ? (faixasCidade.pequena ? null : ligacaoP8(faixasCidade.faixas)) : p8NaCidade ? null : ligacaoP8(sucessoPorFaixaP8(linhasSucesso, f));
     const somas = p8DeCidade?.somas ?? fontesPorResultado(fontes, f);
     const tipicos = p8DeCidade?.tipicos ?? tipicosP8(comoObjetos<LinhaMediana>(dadosQ8.medianas), f);
     const partes = p8DeCidade?.partes ?? { eleitos: partePublica(somas.eleitos), naoEleitos: partePublica(somas.naoEleitos) };
@@ -296,7 +306,9 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
     const nNaoEleitos = p8DeCidade?.somas.naoEleitos.candidaturas ?? 0;
     return {
       resposta: fraseP8(tipicos, partes),
-      barras: [{ titulo: "Eleitos", s: somas.eleitos }, { titulo: "Não eleitos", s: somas.naoEleitos }].map((b) => ({ titulo: b.titulo, total: reais(b.s.total), fatias: gruposP8(b.s) })),
+      // as barras são somas de todos: o título diz quantos (a soma dos não eleitos pode ser maior que a dos eleitos)
+      barras: [{ quem: "eleitos", s: somas.eleitos }, { quem: "não eleitos", s: somas.naoEleitos }]
+        .map((b) => ({ titulo: `Soma dos ${inteiro(b.s.candidaturas)} ${b.quem}`, total: reais(b.s.total), fatias: gruposP8(b.s) })),
       legenda: GRUPOS_P8.map((g) => ({ chave: g.chave, rotulo: g.rotulo, cor: g.cor })),
       tipicos,
       rotulosTipicos: prefeitoNaCidade ? { eleito: "Eleito", naoEleito: `Não eleitos (mediana de ${inteiro(nNaoEleitos)})` } : undefined,
@@ -305,10 +317,12 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
       anos: temAnos ? {
         antes: anoAntes!, depois: ano,
         grupos: grupos.map(([rotulo, g]) => ({ rotulo, antes: pct(g.antes!, 0), depois: pct(g.depois!, 0), seta: setaPP(g.antes, g.depois)! })),
+        privados: !p8NaCidade && dadosPrivados?.privados ? privadosNosAnos(comoObjetos<LinhaPrivados>(dadosPrivados.privados), { cargo, uf }, [anoAntes!, ano]) : null,
       } : null,
       // o recolhido "quem recebeu mais dinheiro público se elegeu mais?" é estadual: some na cidade
       colunas: p8NaCidade && (!faixasCidade || faixasCidade.pequena) ? [] : sucesso.colunas, max: sucesso.max,
       sucessoContagens: faixasCidade?.pequena ? contagensSucesso(faixasCidade.faixas) : undefined,
+      ligacao, entradaTopo: faixasCidade || p8NaCidade ? null : entradaDoTopo(linhasSucesso, f),
       sucessoFrase: prefeitoCidade ? frasePrefeitoDaCidade(prefeitoCidade) : undefined,
       semSucesso: p8NaCidade && !faixasCidade && !prefeitoCidade,
       recorte: `${cargoMin}, ${p8NaCidade ? lugar : uf ? NOME_UF[uf] ?? uf : "seis estados"}, ${ano}`,
@@ -318,7 +332,9 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
   // onde o dinheiro foi gasto: os grupos de categoria do TSE no recorte (cidade, estado ou os seis)
   // com um porte (e sem cidade escolhida), só as despesas das cidades dele: o mesmo universo das receitas ao lado
   const grupos = despesas ? composicaoDespesas(despesas, { ano, cargo, uf, mun: mun?.id_municipio, muns: !mun && porte ? cidadesDoPorte(resumo, ano, uf, porte) : undefined }) : [];
-  const parteProp = parteDaPropaganda(grupos);
+  const parteProp = nacional
+    ? (dadosQ9?.geral ? parteDaPropagandaNacional(comoObjetos<LinhaPropaganda>(dadosQ9.geral), ano, cargo) : null)
+    : parteDaPropaganda(grupos);
 
   // sem candidatos à vista: os estados lado a lado (ou, com um estado aberto, as cidades de maior valor)
   const estadosLista = ordenarLinhas(ufs.map((u, i) => ({ id: u, nome: NOME_UF[u] ?? u, valor: valoresUf[i], conta: contaUf(u) })), "valor");
@@ -366,7 +382,7 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
             <p className="palco-sobre">{cargo}{porteInfo ? ` · cidades de ${porteInfo.rotulo}` : ""}</p>
           </div>
           <nav className="trilha" aria-label="Onde você está no mapa">
-            <a href={href({ uf: null })} data-mapa="" aria-current={!uf ? "true" : undefined}>Seis estados</a>
+            <a href={href({ uf: null })} data-mapa="" aria-current={!uf ? "true" : undefined}>{nacional ? "Brasil" : "Seis estados"}</a>
             {uf && <><span aria-hidden="true">/</span><a href={href({ mun: null })} data-mapa="" aria-current={!mun ? "true" : undefined}>{NOME_UF[uf]}</a></>}
             {mun && <><span aria-hidden="true">/</span><span aria-current="true">{lugar}</span></>}
           </nav>
@@ -374,7 +390,7 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
 
         <div className="palco-mapa">
           {mapaPalco}
-          {!uf && <p className="palco-dica">Selecione um estado para explorar o dinheiro das campanhas, ou veja embaixo os seis comparados</p>}
+          {!uf && <p className="palco-dica">{nacional ? "A campanha a presidente é nacional, sem divisão por estado: veja embaixo a propaganda do país inteiro" : "Selecione um estado para explorar o dinheiro das campanhas, ou veja embaixo os seis comparados"}</p>}
         </div>
 
         <div className="palco-base">
@@ -409,7 +425,7 @@ export async function VisaoDinheiro({ menu, sp }: { menu: ReactNode; sp: SP }) {
               </>
             ) : (
               <>
-                <p className="din-kicker">{mun ? `Município · ${uf}` : uf ? "Estado" : "AP, ES, MG, PE, RJ e RR"} · {cargo} · {ano}{!mun && porteInfo ? ` · ${porteInfo.rotulo}` : ""}</p>
+                <p className="din-kicker">{mun ? `Município · ${uf}` : uf ? "Estado" : nacional ? "Campanha nacional" : "AP, ES, MG, PE, RJ e RR"} · {cargo} · {ano}{!mun && porteInfo ? ` · ${porteInfo.rotulo}` : ""}</p>
                 <h2>{lugar}</h2>
               </>
             )}

@@ -4,7 +4,7 @@
 
 import { deCada100 } from "./financiamento";
 import { inteiro, reais } from "./format";
-import { LARGURA_LETRA, textoDetalhes, type TermoNuvem } from "./nuvem";
+import { textoDetalhes, type TermoNuvem } from "./nuvem";
 import type { CarreiraItem } from "./types";
 
 /** Totais da candidatura: despesas consideradas (todas as categorias, sem transferências) e a parte de propaganda. */
@@ -132,9 +132,7 @@ export const LIMIAR_GRUPO_MINIMO = 3;          // abaixo disso, não há compara
 
 /** Condições da seção (frações de 0 a 1 do total de propaganda, salvo MIN_PECAS_NUVEM). */
 export const MIN_PECAS_NUVEM = 4;              // nuvem só com 4 ou mais peças específicas
-export const LIMIAR_OUTRAS = 0.05;             // na barra, peças abaixo de 5% viram um segmento "outras" do seu tipo
 export const LIMIAR_GENERICO_FRASE = 0.30;     // acima disso, a linha pequena diz quanto não diz a peça
-export const LIMIAR_GENERICO_MANCHETE = 0.60;  // acima disso, a manchete fica pelo tipo dominante
 export const LIMIAR_PADRAO_QUASE_TOTAL = 0.95; // típica e esta campanha com isso no mesmo tipo: "Como a maioria…"
 
 /** Cada tipo em linguagem comum: na frase ("Nada em…", comparação) e no rótulo curto (chave da barra, tabelas). */
@@ -167,8 +165,6 @@ export const PECA_MANCHETE: Record<string, string> = {
 };
 export const pecaManchete = (p: string) => PECA_MANCHETE[p] ?? p;
 
-const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const juntar = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} e ${xs.at(-1)}`);
 const r$ = (centavos: number) => reais(centavos / 100);
 const ORDEM_TIPOS = Object.keys(GRUPOS);
@@ -188,37 +184,6 @@ export const tipoDominante = (tipos: TipoComposto[]): string | null => tiposPorV
 /** Valor das peças genéricas ("impressos", "marketing": não dizem qual peça foi comprada). */
 export const centavosGenericos = (termos: TermoNuvem[]) => termos.filter((t) => t.generico).reduce((s, t) => s + Math.max(t.centavos, 0), 0);
 
-/**
- * Peças da manchete: as específicas, da maior para a menor, até cobrir 80% do valor específico, no máximo 3.
- * Vazio se não houver peça específica.
- */
-export function pecasDaManchete(termos: TermoNuvem[]): TermoNuvem[] {
-  const esp = termos.filter((t) => !t.generico && t.centavos > 0).sort(porValor((t) => t.termo));
-  const total = esp.reduce((s, t) => s + t.centavos, 0);
-  const escolhidas: TermoNuvem[] = [];
-  let acc = 0;
-  for (const t of esp) {
-    if (escolhidas.length >= 3 || (escolhidas.length && acc >= 0.8 * total)) break;
-    escolhidas.push(t); acc += t.centavos;
-  }
-  return escolhidas;
-}
-
-/**
- * Manchete pelas peças: "Adesivos, panfletos e santinhos.". Se o genérico passar de LIMIAR_GENERICO_MANCHETE do total
- * de propaganda (ou não houver peça específica), vai pelo tipo dominante: "Material impresso e de rua, sem especificar a
- * peça.". null sem peças (API anterior à nuvem): a página usa a manchete antiga, pela categoria do TSE.
- */
-export function manchetePecas(termos: TermoNuvem[], tipos: TipoComposto[], propagandaCentavos: number): string | null {
-  if (!termos.length || propagandaCentavos <= 0) return null;
-  const escolhidas = pecasDaManchete(termos);
-  if (!escolhidas.length || centavosGenericos(termos) / propagandaCentavos > LIMIAR_GENERICO_MANCHETE) {
-    const dom = tipoDominante(tipos);
-    return dom ? `${maiuscula(tipoComum(dom).frase)}, sem especificar a peça.` : null;
-  }
-  return `${maiuscula(juntar(escolhidas.map((t) => pecaManchete(t.termo))))}.`;
-}
-
 /** Parcela da propaganda no total de despesas consideradas, inteira: "11%"; abaixo de 1%, "menos de 1%". null sem total. */
 export function parteDosGastos(propagandaCentavos: number, totalCentavos: number): string | null {
   if (totalCentavos <= 0 || propagandaCentavos <= 0) return null;
@@ -229,110 +194,6 @@ export function parteDosGastos(propagandaCentavos: number, totalCentavos: number
 export interface NumerosDestaque { total: string; parte: string | null; grupo: string | null }
 export const numerosDestaque = (tipos: TipoComposto[], propagandaCentavos: number, totalCentavos: number): NumerosDestaque =>
   ({ total: r$(propagandaCentavos), parte: parteDosGastos(propagandaCentavos, totalCentavos), grupo: tipoDominante(tipos) });
-
-/**
- * Linha pequena abaixo dos números: os tipos sem nenhuma despesa, com "nem" a partir do segundo ("Nada em rádio, TV e
- * vídeo, nem na internet."), e, com genérico acima de LIMIAR_GENERICO_FRASE, "R$ X de cada R$ 100 não dizem a peça.".
- * Tipo ausente com típica acima de zero (`tipicas`, de tipicasPorTipo) leva a típica: "Nada em rádio, TV e vídeo, onde a
- * típica põe 9%."; com mais de um ausente, entre parênteses: "Nada em rádio, TV e vídeo (a típica põe 9%), nem na internet
- * (a típica põe 6%).". null quando não há nada a dizer.
- */
-export function linhaNada(tipos: TipoComposto[], propagandaCentavos: number, termos: TermoNuvem[], tipicas: TipicasPorTipo = {}): string | null {
-  const ausentes = tipos.filter((t) => t.centavos <= 0 && t.grupo in GRUPOS)
-    .map((t) => ({ em: tipoComum(t.grupo).em, tipica: tipicas[t.grupo]?.mediana ?? 0 }));
-  const partes: string[] = [];
-  if (ausentes.length === 1 && ausentes[0].tipica > 0) partes.push(`Nada ${ausentes[0].em}, onde a típica põe ${pctInteiro(ausentes[0].tipica)}.`);
-  else if (ausentes.length) {
-    const comTipica = ausentes.map((a) => (a.tipica > 0 ? `${a.em} (a típica põe ${pctInteiro(a.tipica)})` : a.em));
-    partes.push(`Nada ${comTipica[0]}${comTipica.slice(1).map((a) => `, nem ${a}`).join("")}.`);
-  }
-  const generico = centavosGenericos(termos);
-  if (propagandaCentavos > 0 && generico / propagandaCentavos > LIMIAR_GENERICO_FRASE) {
-    const [g] = deCada100([generico, Math.max(propagandaCentavos - generico, 0)]);
-    partes.push(`R$ ${g} de cada R$ 100 não dizem a peça.`);
-  }
-  return partes.length ? partes.join(" ") : null;
-}
-
-/**
- * Larguras da barra (px) usadas como degraus: o rótulo que só cabe a partir de um degrau recebe a classe pp-cabe-<px>, e
- * o CSS (container query na barra) o esconde quando ela é mais estreita. Assim nenhum rótulo aparece cortado, sem JS.
- */
-export const DEGRAUS_BARRA = [240, 280, 320, 360, 400, 440, 480, 560, 640, 720, 800, 900, 1000, 1200, 1400, 1600];
-const FONTE_ROTULO_BARRA = 13;   // px, como nos rótulos da barra
-const FOLGA_ROTULO_BARRA = 12;   // px: intervalo entre segmentos e respiro entre rótulos vizinhos
-
-/**
- * Menor largura da barra (um dos DEGRAUS_BARRA) em que o texto cabe numa fatia `parte` dela: 0 = cabe em qualquer barra;
- * null = não cabe nem na maior. Largura do texto estimada com folga (LARGURA_LETRA, a mesma da nuvem), sem medir no navegador.
- */
-export function larguraParaRotulo(texto: string, parte: number): number | null {
-  if (parte <= 0) return null;
-  const precisa = (texto.length * FONTE_ROTULO_BARRA * LARGURA_LETRA + FOLGA_ROTULO_BARRA) / parte;
-  if (precisa <= DEGRAUS_BARRA[0]) return 0;
-  return DEGRAUS_BARRA.find((d) => d >= precisa) ?? null;
-}
-
-/** Um segmento da barra: uma peça num tipo, ou as peças pequenas do tipo juntas ("outras"). */
-export interface SegmentoBarra {
-  chave: string; grupo: string; rotulo: string; centavos: number; parte: number; pct: string; generico: boolean; outras: boolean;
-  /** As peças que o segmento junta (uma, salvo "outras"), do maior para o menor valor. */ membros: { rotulo: string; centavos: number; generico: boolean }[];
-  /** Largura mínima da barra para o rótulo ("adesivo 32%", numa linha) caber embaixo do segmento; null = nunca. */ cabe: number | null;
-}
-/**
- * Uma linha do gráfico: um tipo, com a parte desta campanha ("84%"; um valor que arredonda para zero, "menos de 1%"), os
- * segmentos das suas peças e a típica daquele tipo (0 a 1; null = sem traço nem "típica X%").
- */
-export interface TipoBarra {
-  grupo: string; rotulo: string; centavos: number; parte: number; de100: number; pct: string; segmentos: SegmentoBarra[];
-  tipica: number | null; /** "67%" (null sem típica). */ pctTipica: string | null;
-}
-export interface BarraPecas { tipos: TipoBarra[]; totalCentavos: number }
-
-/**
- * Uma linha por tipo com valor, do maior para o menor (tipo com 0% não tem linha). Cada barra vai de 0 a 100% da propaganda:
- * os segmentos são as peças daquele tipo, do maior para o menor, e o resto da barra fica vazio. O total de cada tipo é o
- * oficial (categorias do TSE); as peças vêm do por_tipo (uma peça em dois tipos aparece nos dois). Peças abaixo de
- * LIMIAR_OUTRAS do total viram um segmento "outras" do tipo (se for uma só, fica com o próprio nome). Se as peças não somarem
- * o total do tipo (API anterior ao por_tipo), a diferença vira "sem detalhe". `tipicas` (de tipicasPorTipo) dá a típica de
- * cada linha.
- */
-export function barraPecas(tipos: TipoComposto[], termos: TermoNuvem[], propagandaCentavos: number, tipicas: TipicasPorTipo = {}): BarraPecas {
-  const total = propagandaCentavos;
-  const parte = (c: number) => (total > 0 ? c / total : 0);
-  return {
-    totalCentavos: total,
-    tipos: tiposPorValor(tipos).map((t) => {
-      const itens = termos.flatMap((p) => p.por_tipo.filter((x) => x.grupo === t.grupo && x.centavos > 0)
-        .map((x) => ({ rotulo: p.termo, centavos: x.centavos, generico: p.generico })));
-      const soma = itens.reduce((s, x) => s + x.centavos, 0);
-      if (t.centavos - soma > 0) itens.push({ rotulo: "sem detalhe", centavos: t.centavos - soma, generico: true });
-      itens.sort(porValor((x) => x.rotulo));
-      const segmento = (rotulo: string, membros: typeof itens, outras: boolean): SegmentoBarra => {
-        const c = membros.reduce((s, x) => s + x.centavos, 0), pct = pctInteiro(parte(c));
-        return { chave: `${t.grupo}:${rotulo}`, grupo: t.grupo, rotulo, centavos: c, parte: parte(c), pct, outras, membros,
-          generico: membros.every((x) => x.generico), cabe: larguraParaRotulo(`${rotulo} ${pct}`, parte(c)) };
-      };
-      const grandes = itens.filter((x) => parte(x.centavos) >= LIMIAR_OUTRAS);
-      const pequenas = itens.filter((x) => parte(x.centavos) < LIMIAR_OUTRAS);
-      const segmentos = grandes.map((x) => segmento(x.rotulo, [x], false));
-      if (pequenas.length === 1) segmentos.push(segmento(pequenas[0].rotulo, pequenas, false));
-      else if (pequenas.length > 1) segmentos.push(segmento("outras", pequenas, true));
-      const tip = tipicas[t.grupo];
-      const tipica = tip && Number.isFinite(tip.mediana) ? Math.min(Math.max(tip.mediana, 0), 1) : null;
-      return { grupo: t.grupo, rotulo: tipoComum(t.grupo).legenda, centavos: t.centavos, parte: parte(t.centavos), de100: t.de100,
-        pct: t.de100 > 0 ? `${t.de100}%` : pctInteiro(parte(t.centavos)), segmentos, tipica, pctTipica: tipica === null ? null : pctInteiro(tipica) };
-    }),
-  };
-}
-
-/** A barra só faz sentido com mais de um tipo ou mais de uma peça: com um tipo e uma peça específica, não. */
-export function mostrarBarra(b: BarraPecas): boolean {
-  if (!b.tipos.length) return false;
-  if (b.tipos.length > 1 || b.tipos[0].segmentos.length > 1) return true;
-  const [s] = b.tipos[0].segmentos;
-  return s.membros.length !== 1 || s.generico;
-}
 
 /** Nuvem só com MIN_PECAS_NUVEM ou mais peças específicas. */
 export const mostrarNuvem = (termos: TermoNuvem[]) => termos.filter((t) => !t.generico && t.centavos > 0).length >= MIN_PECAS_NUVEM;
@@ -402,60 +263,6 @@ export const tipicasPorTipo = (refs: LinhaReferencia[] | null, c: CampanhaRef, p
 
 const quemCompara = (c: CampanhaRef) => `candidatos a ${c.cargo.toLowerCase()}${noEstado(c.uf ?? "BR")} em ${c.ano}`;
 const quaseTotal = (mediana: number, esta: number) => mediana >= LIMIAR_PADRAO_QUASE_TOTAL && esta >= LIMIAR_PADRAO_QUASE_TOTAL;
-
-/**
- * Comparação com a típica, pelo tipo de maior valor desta campanha: "Típica campanha a senador em Minas Gerais em 2018: 68%
- * em impresso e de rua; esta: 84%." (esta = o percentual da linha do tipo). Grupo pequeno sem a própria campanha: "Típica
- * entre as outras 11 campanhas a senador em Minas Gerais em 2018: …" (sem "parcelas": "Típica entre as 12 campanhas…").
- * Com o padrão quase total (típica e esta com LIMIAR_PADRAO_QUASE_TOTAL ou mais nesse tipo), "Como a maioria dos candidatos
- * a vereador em Minas Gerais em 2024.". Presidente: sem estado. null quando `tipica` é null.
- */
-export function fraseComparacao(refs: LinhaReferencia[] | null, c: CampanhaRef, tipos: TipoComposto[],
-  parcelas: LinhaParcelas[] | null = null): string | null {
-  const dom = tipos.find((t) => t.grupo === tipoDominante(tipos));
-  const t = tipica(refs, c, dom?.grupo ?? null, parcelas);
-  if (!t || !dom) return null;
-  if (quaseTotal(t.mediana, dom.parte)) return `Como a maioria dos ${quemCompara(c)}.`;
-  const quem = t.semAPropria ? `Típica entre as outras ${inteiro(t.campanhas)} campanhas`
-    : t.campanhas < LIMIAR_GRUPO_PEQUENO ? `Típica entre as ${inteiro(t.campanhas)} campanhas` : "Típica campanha";
-  return `${quem} a ${c.cargo.toLowerCase()}${noEstado(c.uf ?? "BR")} em ${c.ano}: ${pctInteiro(t.mediana)} em `
-    + `${minuscula(tipoComum(dom.grupo).legenda)}; esta: ${dom.de100}%.`;
-}
-
-/**
- * A comparação em texto, no topo: a frase de fraseComparacao quando o gráfico não aparece, ou "Como a maioria…" quando vale
- * o padrão quase total. Com o gráfico, a típica fica nas linhas (o traço e "típica X%"). null sem referência.
- */
-export function comparacao(refs: LinhaReferencia[] | null, c: CampanhaRef, tipos: TipoComposto[], barraVisivel: boolean,
-  parcelas: LinhaParcelas[] | null = null): string | null {
-  const dom = tipos.find((t) => t.grupo === tipoDominante(tipos));
-  const t = tipica(refs, c, dom?.grupo ?? null, parcelas);
-  const frase = fraseComparacao(refs, c, tipos, parcelas);
-  if (!t || !dom || !frase) return null;
-  return !barraVisivel || quaseTotal(t.mediana, dom.parte) ? frase : null;
-}
-
-/**
- * Legenda do traço da típica, abaixo das linhas: "Típica entre as outras 11 campanhas a senador em Minas Gerais em 2018, em
- * cada tipo. Cada barra vai de 0 a 100% da propaganda."; grupo de 30 ou mais: "Típica das campanhas a …"; grupo pequeno sem
- * "parcelas": "Típica entre as 12 campanhas a …". Presidente: sem estado. null quando nenhuma linha tem típica.
- */
-export function legendaTipica(b: BarraPecas, tipicas: TipicasPorTipo, c: CampanhaRef): string | null {
-  const t = b.tipos.filter((x) => x.tipica !== null).map((x) => tipicas[x.grupo]).find((x) => x);
-  if (!t) return null;
-  const quem = t.semAPropria ? `Típica entre as outras ${inteiro(t.campanhas)} campanhas`
-    : t.campanhas < LIMIAR_GRUPO_PEQUENO ? `Típica entre as ${inteiro(t.campanhas)} campanhas` : "Típica das campanhas";
-  return `${quem} a ${c.cargo.toLowerCase()}${noEstado(c.uf ?? "BR")} em ${c.ano}, em cada tipo. Cada barra vai de 0 a 100% da propaganda.`;
-}
-
-/**
- * Texto para leitor de tela do gráfico, um tipo por vez: "Impresso e de rua: esta 84%, típica 67%; adesivo 32%, panfleto
- * 22%, …. Internet: esta 16%, típica 17%; Facebook 16%." (sem típica, só "esta").
- */
-export function descricaoBarra(b: BarraPecas): string {
-  return b.tipos.map((t) => `${t.rotulo}: esta ${t.pct}${t.pctTipica === null ? "" : `, típica ${t.pctTipica}`}; `
-    + t.segmentos.map((s) => `${s.outras ? `outras (${juntar(s.membros.map((m) => m.rotulo))})` : s.rotulo} ${s.pct}`).join(", ") + ".").join(" ");
-}
 
 /** Percentual das tabelas, com uma casa: "21,6%"; abaixo de 0,1%, "< 0,1%". */
 export function parteTabela(p: number): string {
@@ -546,4 +353,114 @@ export const reaisCentavos = (centavos: number) =>
 export function parteTexto(p: number): string {
   if (p > 0 && p < 0.0005) return "menos de 0,1%";
   return `${(p * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// O bloco no padrão do resto da plataforma (página inicial e bloco de dinheiro do perfil): a lista de campanhas com a barra
+// dividida pelos três tipos, uma manchete em frase com o destaque, os dois números em cor neutra, a comparação com a
+// campanha típica tipo a tipo (esta campanha e a típica, lado a lado) e uma linha sobre as peças. A nuvem continua.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** A ordem dos tipos no bloco: a mesma da página inicial (impresso e de rua, internet, rádio, TV e vídeo). */
+export const ORDEM_BLOCO = ["propaganda_fisica", "propaganda_digital", "propaganda_audiovisual"];
+
+/** Os pedaços da barra de uma campanha na lista: o valor de cada tipo, em centavos, na ordem do bloco (vazio sem dados). */
+export function pedacosPropaganda(p: Propaganda | null): { grupo: string; rotulo: string; centavos: number; classe: string }[] {
+  if (!p) return [];
+  return ORDEM_BLOCO.map((g) => ({
+    grupo: g, rotulo: tipoComum(g).legenda, classe: grupo(g).classe,
+    centavos: p.categorias.filter((k) => k.grupo === g).reduce((s, k) => s + Math.max(k.centavos, 0), 0),
+  }));
+}
+
+/** O tipo depois de "foram": "para a internet", "para material impresso e de rua". */
+const PARA_TIPO: Record<string, string> = {
+  propaganda_fisica: "para material impresso e de rua", propaganda_digital: "para a internet", propaganda_audiovisual: "para rádio, TV e vídeo",
+};
+/** Abaixo disso (fração do tipo), as peças não entram na manchete: dizem pouco do tipo. */
+const PECAS_COBREM = 0.5;
+
+/** Uma manchete em três pedaços: o começo, o trecho destacado e o resto. */
+export interface MancheteCampanha { antes: string; destaque: string; depois: string }
+
+/**
+ * A manchete da campanha, em frase: "Na campanha de 2026 a presidente, **R$ 62 de cada R$ 100 da propaganda foram para a
+ * internet**, sobretudo anúncios. A campanha típica pôs R$ 38 na internet." O destaque é o tipo que levou mais; com tudo
+ * num tipo, "toda a propaganda foi material impresso e de rua". As peças entram quando as específicas do tipo (até duas)
+ * cobrem metade dele e o genérico não passa de LIMIAR_GENERICO_FRASE. A típica fecha a frase; com o padrão quase total
+ * (os dois com LIMIAR_PADRAO_QUASE_TOTAL ou mais no tipo), "Como a maioria dos candidatos a … em … em …". null sem tipo.
+ */
+export function mancheteCampanha(c: CampanhaRef, tipos: TipoComposto[], termos: TermoNuvem[], tipicas: TipicasPorTipo = {}): MancheteCampanha | null {
+  const lider = tiposPorValor(tipos)[0];
+  if (!lider) return null;
+  const antes = `Na campanha de ${c.ano} a ${c.cargo.toLowerCase()}, `;
+  const destaque = lider.de100 >= 100 ? `toda a propaganda foi ${tipoComum(lider.grupo).frase}`
+    : `R$ ${lider.de100} de cada R$ 100 da propaganda foram ${PARA_TIPO[lider.grupo] ?? tipoComum(lider.grupo).em}`;
+  let depois = "";
+  const doTipo = termos.filter((t) => t.grupo === lider.grupo && t.centavos > 0);
+  const totalTipo = doTipo.reduce((s, t) => s + t.centavos, 0);
+  const genericoTipo = doTipo.filter((t) => t.generico).reduce((s, t) => s + t.centavos, 0);
+  if (totalTipo > 0 && genericoTipo / totalTipo <= LIMIAR_GENERICO_FRASE) {
+    const esp = doTipo.filter((t) => !t.generico).sort(porValor((t) => t.termo));
+    const escolhidas: TermoNuvem[] = [];
+    let acc = 0;
+    for (const t of esp.slice(0, 2)) { if (acc >= PECAS_COBREM * totalTipo) break; escolhidas.push(t); acc += t.centavos; }
+    // "anúncios na internet" depois de "para a internet" repetiria a palavra
+    const nome = (t: TermoNuvem) => (lider.grupo === "propaganda_digital" ? pecaManchete(t.termo).replace(/ na internet$/, "") : pecaManchete(t.termo));
+    if (escolhidas.length && acc >= PECAS_COBREM * totalTipo) depois += `, sobretudo ${juntar(escolhidas.map(nome))}`;
+  }
+  depois += ".";
+  const t = tipicas[lider.grupo];
+  if (t) {
+    depois += quaseTotal(t.mediana, lider.parte) ? ` Como a maioria dos ${quemCompara(c)}.`
+      : ` A campanha típica pôs R$ ${Math.round(t.mediana * 100)} ${tipoComum(lider.grupo).em}.`;
+  }
+  return { antes, destaque, depois };
+}
+
+/** Uma linha da comparação: esta campanha e a típica, em reais de cada R$ 100 da propaganda (típica null = sem comparação). */
+export interface LinhaComparacao { grupo: string; rotulo: string; classe: string; esta: number; tipica: number | null }
+
+/** As três linhas da comparação, sempre na ordem do bloco e com os três tipos (um tipo sem gasto aparece com zero). */
+export function comparacaoPorTipo(tipos: TipoComposto[], tipicas: TipicasPorTipo = {}): LinhaComparacao[] {
+  return ORDEM_BLOCO.map((g) => {
+    const t = tipicas[g];
+    return { grupo: g, rotulo: tipoComum(g).legenda, classe: grupo(g).classe, esta: tipos.find((x) => x.grupo === g)?.de100 ?? 0, tipica: t ? Math.round(t.mediana * 100) : null };
+  });
+}
+
+/**
+ * O título da comparação, como o do bloco de dinheiro: "Comparada às outras 10 campanhas a presidente em 2026" (grupo
+ * pequeno sem a própria), "Comparada às 12 campanhas a …" (grupo pequeno com ela) ou "Comparada às campanhas a vereador em
+ * Minas Gerais em 2024". Sem típica em nenhum tipo: "Divisão da propaganda".
+ */
+export function tituloComparacao(tipicas: TipicasPorTipo, c: CampanhaRef): string {
+  const t = ORDEM_BLOCO.map((g) => tipicas[g]).find((x) => x);
+  if (!t) return "Divisão da propaganda";
+  const quem = t.semAPropria ? `às outras ${inteiro(t.campanhas)} campanhas` : t.campanhas < LIMIAR_GRUPO_PEQUENO ? `às ${inteiro(t.campanhas)} campanhas` : "às campanhas";
+  return `Comparada ${quem} a ${c.cargo.toLowerCase()}${noEstado(c.uf ?? "BR")} em ${c.ano}`;
+}
+
+/** O texto da comparação para leitores de tela: "Impresso e de rua: esta R$ 38, típica R$ 34. …" */
+export const descricaoComparacao = (linhas: LinhaComparacao[]) =>
+  `De cada R$ 100 da propaganda. ${linhas.map((l) => `${l.rotulo}: esta R$ ${l.esta}${l.tipica === null ? "" : `, típica R$ ${l.tipica}`}`).join(". ")}.`;
+
+/**
+ * A linha das peças, abaixo da comparação. Com o genérico acima de LIMIAR_GENERICO_FRASE: "R$ 77 de cada R$ 100 foram
+ * declarados sem dizer a peça (como material impresso).". Senão, as três maiores peças específicas: "Maiores peças:
+ * anúncios na internet, R$ 62; adesivos, R$ 23; e bandeiras, R$ 9 de cada R$ 100.". null sem peças.
+ */
+export function linhaPecas(termos: TermoNuvem[], propagandaCentavos: number): string | null {
+  if (propagandaCentavos <= 0 || !termos.length) return null;
+  const generico = centavosGenericos(termos);
+  if (generico / propagandaCentavos > LIMIAR_GENERICO_FRASE) {
+    const [g] = deCada100([generico, Math.max(propagandaCentavos - generico, 0)]);
+    const qual = termos.filter((t) => t.generico).sort(porValor((t) => t.termo))[0];
+    return `R$ ${g} de cada R$ 100 foram declarados sem dizer a peça${qual ? ` (como ${pecaManchete(qual.termo)})` : ""}.`;
+  }
+  const esp = termos.filter((t) => !t.generico && t.centavos > 0).sort(porValor((t) => t.termo)).slice(0, 3);
+  if (!esp.length) return null;
+  const itens = esp.map((t) => `${pecaManchete(t.termo)}, R$ ${Math.round((t.centavos / propagandaCentavos) * 100)}`);
+  const lista = itens.length === 1 ? itens[0] : `${itens.slice(0, -1).join("; ")}; e ${itens[itens.length - 1]}`;
+  return `Maiores peças: ${lista} de cada R$ 100.`;
 }

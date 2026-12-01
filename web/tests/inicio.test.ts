@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  destinoDoMandato, recordeReeleicao, exclusoesDoCiclo, extremosCarreira, listaCargos, camarasXPopulacao, vezes, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, ultimoAnoCompleto, preencher, propagandaEmOrdem, custosRecentes, deCada100, degrauDe, escadaPatrimonio, vitoriasPorPosicao, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
-  instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, propagandaDe100, indicadorXAbstencao, serieLegendaP5, barrasLegenda, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, secaoAtiva, CARGO_P5, seriesPorPorte, contrastePorte, eixoAbstencao, cartaoEleitores, paresCrescimento, quaseIgual, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, maiorForaDoTopo, estreantesPorAno,
+  destinoDoMandato, recordeReeleicao, exclusoesDoCiclo, extremosCarreira, listaCargos, camarasXPopulacao, vezes, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, ultimoAnoCompleto, preencher, custosRecentes, deCada100, degrauDe, escadaPatrimonio, vitoriasPorPosicao, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
+  instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, indicadorXAbstencao, serieLegendaP5, barrasLegenda, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, secaoAtiva, CARGO_P5, seriesPorPorte, contrastePorte, eixoAbstencao, cartaoEleitores, paresCrescimento, quaseIgual, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, estreantesPorAno,
   renovacaoDaCasa, resumoAbstencao, serieAbstencaoSeis, TECLAS, tipicosDoCargo, vezesTopoBase, viesProporcionais,
   mediaVies, faixasDoCargo, trocaDeFaixas, listaFaixas, cargosNoAno, anosCargosP7, type LinhaPartidoQ7,
   serieEleitoradoP6, tabelaCorrelacaoP6, idadeOuLugar, anosIdadeOuLugar, leituraIdadeLugar, emPontos, movimentoVies,
   type LinhaQuintoQ6, type LinhaEstadoQ6,
+  propagandaDoCargo, serieDoCargo, segmentosBarra, tipicaDoCargo, lerPecas, mancheteP9, inclinacaoPropaganda, textosSerieP9,
+  type LinhaTipicaPropaganda, type PecaPropaganda, type PropagandaCargo,
   type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaPosicao, type LinhaFontes, type LinhaMedianaQ8, type LinhaDestinoQ10, type LinhaExtremoQ10, type LinhaPropaganda,
 } from "../src/lib/inicio";
 import type { LinhaParticipacao, LinhaIndicador } from "../src/lib/abstencao";
@@ -419,15 +421,126 @@ describe("tipicosDoCargo", () => {
   it("sem um dos grupos, null", () => expect(tipicosDoCargo([m({})], 2022, "Deputado federal")).toBeNull());
 });
 
-const g = (o: Partial<LinhaPropaganda>): LinhaPropaganda => ({ ano: 2024, cargo: "Vereador", uf: null, grupo: "propaganda_fisica", soma_centavos: 330, despesas_centavos: 1000, ...o });
+const g = (o: Partial<LinhaPropaganda>): LinhaPropaganda => ({ ano: 2024, cargo: "Vereador", uf: null, grupo: "propaganda_fisica", campanhas: 50, soma_centavos: 790, despesas_centavos: 2400, ...o });
+/** A propaganda de um cargo num ano, com os três tipos em centavos. */
+const tres = (cargo: string, ano: number, fis: number, dig: number, av: number, despesas = (fis + dig + av) * 2, campanhas = 50) => [
+  g({ cargo, ano, grupo: "propaganda_fisica", soma_centavos: fis, despesas_centavos: despesas, campanhas }),
+  g({ cargo, ano, grupo: "propaganda_digital", soma_centavos: dig, despesas_centavos: despesas, campanhas }),
+  g({ cargo, ano, grupo: "propaganda_audiovisual", soma_centavos: av, despesas_centavos: despesas, campanhas }),
+];
 
-describe("propagandaDe100", () => {
-  it("três tipos e o resto somam 100", () => {
-    const r = propagandaDe100([g({}), g({ grupo: "propaganda_digital", soma_centavos: 61 }), g({ grupo: "propaganda_audiovisual", soma_centavos: 26 }), g({ uf: "MG", soma_centavos: 999 })], 2024, "Vereador")!;
-    expect(r.map((x) => x.de100)).toEqual([33, 3, 6, 58]);
-    expect(r.reduce((s, x) => s + x.de100, 0)).toBe(100);
+describe("propagandaDoCargo", () => {
+  it("divide só a propaganda (os três somam 100) e diz quanto ela pesou no gasto", () => {
+    const r = propagandaDoCargo([...tres("Vereador", 2024, 792, 146, 62, 2400), g({ uf: "MG", soma_centavos: 9999 })], 2024, "Vereador")!;
+    expect(r.de100).toEqual({ fisica: 79, digital: 15, audiovisual: 6 });
+    expect(r.parteDoGasto).toBeCloseTo(1000 / 2400);
+    expect(r.campanhas).toBe(50);
   });
-  it("sem despesas, null", () => expect(propagandaDe100([], 2024, "Vereador")).toBeNull());
+  it("sem propaganda ou sem linhas, null", () => {
+    expect(propagandaDoCargo([], 2024, "Vereador")).toBeNull();
+    expect(propagandaDoCargo(tres("Vereador", 2024, 0, 0, 0, 100), 2024, "Vereador")).toBeNull();
+  });
+});
+
+describe("serieDoCargo", () => {
+  it("as eleições do cargo, da mais antiga à mais recente, só com o total nacional", () => {
+    const r = serieDoCargo([...tres("Presidente", 2026, 27, 59, 14), ...tres("Presidente", 2018, 24, 12, 64), ...tres("Vereador", 2024, 1, 1, 1)], "Presidente");
+    expect(r.map((s) => s.ano)).toEqual([2018, 2026]);
+  });
+});
+
+describe("segmentosBarra", () => {
+  it("ordem fixa; sem número abaixo de 5; letra menor abaixo de 9", () => {
+    expect(segmentosBarra({ fisica: 79, digital: 15, audiovisual: 6 })).toEqual([
+      { tipo: "fisica", de100: 79, numero: true, estreito: false },
+      { tipo: "digital", de100: 15, numero: true, estreito: false },
+      { tipo: "audiovisual", de100: 6, numero: true, estreito: true },
+    ]);
+    expect(segmentosBarra({ fisica: 95, digital: 1, audiovisual: 4 }).map((s) => s.numero)).toEqual([true, false, false]);
+  });
+});
+
+describe("tipicaDoCargo", () => {
+  const t = (o: Partial<LinhaTipicaPropaganda>): LinhaTipicaPropaganda => ({ ano: 2018, cargo: "Presidente", uf: "BR", grupo: "propaganda_digital", mediana: 0.09, campanhas: 12, ...o });
+  it("a mediana de cada tipo em reais de cada R$ 100, só nos anos com os três tipos e só da UF pedida", () => {
+    const r = tipicaDoCargo([
+      t({}), t({ grupo: "propaganda_fisica", mediana: 0.3 }), t({ grupo: "propaganda_audiovisual", mediana: 0.61 }),
+      t({ ano: 2022, mediana: 0.22 }), t({ uf: "MG", mediana: 0.5 }),
+    ], "Presidente");
+    expect([...r.keys()]).toEqual([2018]);
+    expect(r.get(2018)).toEqual({ fisica: 30, digital: 9, audiovisual: 61 });
+  });
+});
+
+describe("lerPecas", () => {
+  it("lista de peças; 202 (objeto), erro ou lista vazia viram null", () => {
+    expect(lerPecas([{ termo: "santinho", grupo: "propaganda_fisica", generico: false, centavos: 10 }, { semTermo: 1 }])).toEqual([{ termo: "santinho", grupo: "propaganda_fisica", generico: false, centavos: 10 }]);
+    expect(lerPecas({ estado: "preparando" })).toBeNull();
+    expect(lerPecas(null)).toBeNull();
+    expect(lerPecas([])).toBeNull();
+  });
+});
+
+describe("mancheteP9", () => {
+  const peca = (termo: string, centavos: number, generico = false, grupo = "propaganda_fisica"): PecaPropaganda => ({ termo, grupo, generico, centavos });
+  const prop = (cargo: string, fisica: number, digital: number, audiovisual: number): PropagandaCargo => ({ ano: 2024, cargo, campanhas: 50, de100: { fisica, digital, audiovisual }, parteDoGasto: 0.4 });
+  const ver = { prop: prop("Vereador", 79, 15, 6), pecas: [peca("adesivo", 28), peca("santinho", 22), peca("impressos", 30, true), peca("anúncios", 20, false, "propaganda_digital")] };
+  const pre = { prop: prop("Prefeito", 67, 12, 21), pecas: [peca("adesivo", 23), peca("santinho", 17), peca("rádio/TV", 9, false, "propaganda_audiovisual"), peca("outros", 51, true)] };
+  const pres = { prop: prop("Presidente", 27, 59, 14), pecas: [peca("anúncios", 30, false, "propaganda_digital"), peca("adesivo", 17), peca("santinho", 0.5), peca("redes", 52.5, false, "propaganda_digital")] };
+  it("pecas: as duas peças do topo se repetem e uma quase some no cargo de contraste", () => {
+    expect(mancheteP9([ver, pre, pres])).toEqual({
+      chave: "pecas",
+      valores: { cargos: "vereador e prefeito", pecas: "adesivo e santinho", faixa: "de R$ 40 a R$ 50", internet: 59, peca: "o santinho", resto: "menos de R$ 1" },
+    });
+  });
+  it("tipos: sem as peças, compara o tipo que lidera", () => {
+    expect(mancheteP9([{ ...ver, pecas: null }, pre, pres])).toEqual({
+      chave: "tipos", valores: { cargos: "vereador e prefeito", tipo: "o impresso e de rua", faixa: "de R$ 67 a R$ 79", tipoPres: "a internet", valorPres: 59 },
+    });
+  });
+  it("simples: sem o cargo de contraste, a divisão do primeiro cargo", () => {
+    expect(mancheteP9([ver, pre])).toEqual({ chave: "simples", valores: { cargo: "vereador", ano: 2024, valor: 79, tipo: "em impresso e de rua" } });
+    expect(mancheteP9([])).toBeNull();
+  });
+});
+
+describe("inclinacaoPropaganda", () => {
+  const serie = (vs: [number, number, number, number][]): PropagandaCargo[] => vs.map(([ano, fisica, digital, audiovisual]) => ({ ano, cargo: "Presidente", campanhas: 11, de100: { fisica, digital, audiovisual }, parteDoGasto: 0.5 }));
+  const d = { esquerda: 0, direita: 200, topo: 0, base: 100, vao: 18 };
+  it("escala até o múltiplo de 10 acima do maior valor; uma eleição por coluna", () => {
+    const r = inclinacaoPropaganda(serie([[2018, 24, 12, 64], [2022, 28, 32, 40], [2026, 27, 59, 14]]), d)!;
+    expect(r.anos).toEqual([{ ano: 2018, x: 0 }, { ano: 2022, x: 100 }, { ano: 2026, x: 200 }]);
+    expect(r.linhas.find((l) => l.tipo === "audiovisual")!.pontos[0].y).toBeCloseTo(100 - 64 / 70 * 100);
+  });
+  it("marca onde a internet passa rádio, TV e vídeo", () => {
+    const c = inclinacaoPropaganda(serie([[2018, 24, 12, 64], [2022, 28, 32, 40], [2026, 27, 59, 14]]), d)!.cruzamento!;
+    expect([c.de, c.ate]).toEqual([2022, 2026]);
+    expect(c.x).toBeCloseTo(100 + 100 * (8 / 53));
+  });
+  it("afasta os rótulos das pontas que ficariam colados", () => {
+    const r = inclinacaoPropaganda(serie([[2018, 30, 31, 39], [2022, 30, 31, 39]]), d)!;
+    const ys = r.linhas.map((l) => l.yInicio).sort((a, b) => a - b);
+    expect(ys[1] - ys[0]).toBeGreaterThanOrEqual(18 - 1e-9);
+    expect(r.cruzamento).toBeNull();
+  });
+  it("menos de duas eleições, null", () => expect(inclinacaoPropaganda(serie([[2026, 27, 59, 14]]), d)).toBeNull());
+});
+
+describe("textosSerieP9", () => {
+  const s = (ano: number, digital: number, audiovisual: number): PropagandaCargo => ({ ano, cargo: "Presidente", campanhas: 11, de100: { fisica: 100 - digital - audiovisual, digital, audiovisual }, parteDoGasto: 0.5 });
+  it("troca quando a internet começa atrás e termina na frente; a típica só com o primeiro e o último ano", () => {
+    const tipica = new Map([[2018, { fisica: 30, digital: 9, audiovisual: 61 }], [2026, { fisica: 38, digital: 42, audiovisual: 0 }]]);
+    expect(textosSerieP9([s(2018, 12, 64), s(2022, 32, 40), s(2026, 59, 14)], tipica)).toEqual({
+      chave: "troca",
+      valores: { cargo: "presidente", anoIni: 2018, anoFim: 2026, dIni: 12, dFim: 59, avIni: 64, avFim: 14 },
+      tipica: { dIni: 9, dFim: 42, avIni: 61, avFim: 0 },
+      impulsionamento: true,
+    });
+  });
+  it("subida quando não há troca; sem a típica de um dos anos, sem a frase dela", () => {
+    const r = textosSerieP9([s(2022, 20, 10), s(2026, 40, 5)], new Map([[2026, { fisica: 1, digital: 1, audiovisual: 1 }]]))!;
+    expect([r.chave, r.tipica, r.impulsionamento]).toEqual(["subida", null, false]);
+  });
 });
 
 const leg = (o: Partial<LinhaLegenda>): LinhaLegenda => ({ ano: 2018, cargo: "Deputado federal", uf: "MG", numero: 10, partido: "A", votos_nominais: 90, votos_legenda: 10, eleitos: 0, ...o });
@@ -598,13 +711,11 @@ describe("custoNoTempo", () => {
 
 const s = (o: Partial<LinhaSucessoQ8>): LinhaSucessoQ8 => ({ ano: 2022, cargo: "Deputado federal", uf: "MG", faixa: 4, candidaturas: 10, eleitos: 2, ...o });
 
-describe("sucessoPorFaixa e maiorForaDoTopo", () => {
+describe("sucessoPorFaixa", () => {
   it("soma estados, tira quem não prestou contas e ordena as faixas", () => {
     const r = sucessoPorFaixa([s({}), s({ uf: "RJ", eleitos: 3 }), s({ faixa: 1, eleitos: 0 }), s({ faixa: 0, eleitos: 1 }), s({ faixa: -1, eleitos: 9 }), s({ uf: null, eleitos: 99 })], 2022, "Deputado federal");
     expect(r.map((x) => x.faixa)).toEqual([0, 1, 4]);
     expect(r[2]).toEqual({ faixa: 4, candidaturas: 20, eleitos: 5, taxa: 0.25 });
-    expect(maiorForaDoTopo(r)).toBeCloseTo(0.1);
-    expect(maiorForaDoTopo([])).toBeNull();
   });
 });
 
@@ -691,9 +802,3 @@ describe("preencher", () => {
   });
 });
 
-describe("propagandaEmOrdem", () => {
-  it("põe os três tipos do maior para o menor e deixa de fora os outros gastos", () => {
-    const partes = [{ tipo: "fisica" as const, de100: 7 }, { tipo: "digital" as const, de100: 15 }, { tipo: "audiovisual" as const, de100: 4 }, { tipo: "resto" as const, de100: 74 }];
-    expect(propagandaEmOrdem(partes).map((p) => p.tipo)).toEqual(["digital", "fisica", "audiovisual"]);
-  });
-});

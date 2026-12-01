@@ -17,7 +17,7 @@ import {
   MEDIDAS, contarNaMedida, grauDoEleito, linhasNiveis, medidaDe, parteNaMedida, perfilEleitos, perfilPopulacao, porMunicipio, predominante, rotuloNivel,
   separarEleitos, type EleitoInstrucao, type LinhaEleitosInstrucao, type LinhaPopulacaoInstrucao, type LinhaPrefeito,
 } from "../src/lib/instrucao";
-import { colunasSucessoP8, fontesPorResultado, fraseP8, p8DaCidade, type LinhaCidadeP8, sucessoDaCidade, prefeitoDaCidade, type LinhaCidadeSucesso, type LinhaCidadePrefeito, gruposP8, maioriaPublica, partePublica, partePublicaNosAnos, setaPP, tipicosP8, topoDaRegua, vezesMais } from "../src/lib/financiamento";
+import { colunasSucessoP8, entradaDoTopo, fontesPorResultado, fraseP8, ligacaoP8, privadosNosAnos, p8DaCidade, type LinhaCidadeP8, sucessoDaCidade, prefeitoDaCidade, type LinhaCidadeSucesso, type LinhaCidadePrefeito, gruposP8, maioriaPublica, partePublica, partePublicaNosAnos, setaPP, tipicosP8, topoDaRegua, vezesMais } from "../src/lib/financiamento";
 import {
   respostaSucesso, resumoCampanhas, semPrestacao, SEM_PRESTACAO, contarFaixas, deCada100, sucessoPorFaixa, sucessoTresGrupos, type LinhaSucesso, medianasPorCargo, porAno, porPartido, porUf, somar, type LinhaFaixa, type LinhaFontes, type LinhaMediana,
 } from "../src/lib/financiamento";
@@ -897,13 +897,16 @@ describe("partePublicaNosAnos", () => {
 
 describe("fraseP8", () => {
   const t = (e: number, n: number) => ({ eleito: { total: e, publico: 0, privado: null }, naoEleito: { total: n, publico: 0, privado: null } });
-  it("o número em vezes e de onde veio a parte maior (3 p.p. ou mais)", () => {
-    expect(fraseP8(t(400, 100), { eleitos: 0.8, naoEleitos: 0.6 })).toEqual({ numero: "4× mais dinheiro", frase: "e uma parte maior dele veio dos fundos públicos." });
-    expect(fraseP8(t(400, 100), { eleitos: 0.5, naoEleitos: 0.6 })!.frase).toBe("e uma parte maior dele veio dos recursos privados.");
-    expect(fraseP8(t(400, 100), { eleitos: 0.61, naoEleitos: 0.6 })!.frase).toBe("e a mistura de público e privado é parecida.");
+  it("o número com sujeito (o típico, não a soma), os dois valores e de onde veio a parte maior (3 p.p. ou mais), em reais de cada R$ 100", () => {
+    expect(fraseP8(t(400, 100), { eleitos: 0.8, naoEleitos: 0.6 })).toEqual({
+      numero: "O eleito típico recebeu 4× mais",
+      frase: `${reais(400)} contra ${reais(100)}. Uma parte maior do dinheiro dos eleitos veio de fundos públicos: R$ 80 de cada R$ 100, contra R$ 60.`,
+    });
+    expect(fraseP8(t(400, 100), { eleitos: 0.844, naoEleitos: 0.891 })!.frase).toBe(`${reais(400)} contra ${reais(100)}. Uma parte maior do dinheiro dos eleitos veio de fontes privadas: R$ 16 de cada R$ 100, contra R$ 11.`);
+    expect(fraseP8(t(400, 100), { eleitos: 0.61, naoEleitos: 0.6 })!.frase).toBe(`${reais(400)} contra ${reais(100)}. A mistura de público e privado é parecida nos dois grupos.`);
   });
   it("não eleito típico sem nada: o total do eleito e a frase própria; sem medianas, null", () => {
-    expect(fraseP8(t(20_000, 0), { eleitos: 0.8, naoEleitos: 0.6 })).toEqual({ numero: reais(20_000), frase: "o não eleito típico não recebeu nada." });
+    expect(fraseP8(t(20_000, 0), { eleitos: 0.8, naoEleitos: 0.6 })).toEqual({ numero: `O eleito típico recebeu ${reais(20_000)}`, frase: "O não eleito típico não recebeu nada." });
     expect(fraseP8({ eleito: null, naoEleito: null }, { eleitos: null, naoEleitos: null })).toBeNull();
   });
 });
@@ -919,6 +922,10 @@ describe("topoDaRegua e setaPP", () => {
     expect(setaPP(0.7, 0.67)).toEqual({ texto: "▼ 3 p.p.", classe: "desce" });
     expect(setaPP(0.5, 0.5)).toEqual({ texto: "= 0 p.p.", classe: "" });
     expect(setaPP(null, 0.5)).toBeNull();
+  });
+  it("conta com os percentuais já arredondados, os mesmos da tela (76% → 84% é 8, e não 9)", () => {
+    expect(setaPP(0.756, 0.844)).toEqual({ texto: "▲ 8 p.p.", classe: "sobe" });
+    expect(setaPP(0.756, 0.891)).toEqual({ texto: "▲ 13 p.p.", classe: "sobe" });
   });
 });
 
@@ -941,5 +948,46 @@ describe("textoVotos", () => {
     expect(textoVotos(1200, undefined)).toBe("1,2 mil votos");
     expect(textoVotos(53_879_538, 64_256_232).replace(/\u00a0/g, " ")).toBe("53,9 mi votos no 1º turno e 64,3 mi no 2º");
     expect(textoVotos(10, 0, String)).toBe("10 votos no 1º turno e 0 no 2º");
+  });
+});
+
+describe("ligacaoP8", () => {
+  const fx = [{ faixa: 0, candidaturas: 218, eleitos: 0 }, { faixa: 1, candidaturas: 731, eleitos: 1 }, { faixa: 2, candidaturas: 592, eleitos: 4 },
+    { faixa: 3, candidaturas: 629, eleitos: 2 }, { faixa: 4, candidaturas: 635, eleitos: 143 }];
+  it("as duas barras pelos mesmos grupos, na mesma ordem, de 0 a 1; a frase e a nota", () => {
+    const l = ligacaoP8(fx)!;
+    expect([l.candidatos, l.eleitos, l.candidatosTopo, l.eleitosTopo]).toEqual([2805, 150, 635, 143]);
+    expect(l.grupos.map((g) => g.faixa)).toEqual([0, 1, 2, 3, 4]);
+    expect(l.grupos[4].inicioC + l.grupos[4].larguraC).toBeCloseTo(1);
+    expect(l.grupos[4].larguraE).toBeCloseTo(143 / 150);
+    expect(l.grupos[0].larguraE).toBe(0);
+    expect(l.frase).toBe("143 dos 150 eleitos estavam entre os 25% que mais receberam");
+    expect(l.nota).toBe("7 dos outros grupos · nenhum de quem não recebeu");
+  });
+  it("faixa que falta entra com zero; sem eleitos ou sem candidatos, null", () => {
+    expect(ligacaoP8([{ faixa: 4, candidaturas: 10, eleitos: 2 }, { faixa: 0, candidaturas: 5, eleitos: 1 }])!.nota).toBe("0 dos outros grupos · 1 de quem não recebeu");
+    expect(ligacaoP8([{ faixa: 4, candidaturas: 10, eleitos: 0 }])).toBeNull();
+    expect(ligacaoP8([])).toBeNull();
+  });
+});
+
+describe("entradaDoTopo", () => {
+  const l = (uf: string | null, publico_min: number, faixa = 4) => ({ ano: 2022, cargo: "Deputado federal", uf, faixa, publico_min });
+  it("com vários estados, o menor e o maior; com um, só ele; sem a faixa 4, null", () => {
+    expect(entradaDoTopo([l("RJ", 200_417), l("ES", 630_682), l("MG", 223_847), l("PE", 1, 3), l(null, 5)], { ano: 2022 })).toBe("a partir de R$ 200 mil a 631 mil, conforme o estado");
+    expect(entradaDoTopo([l("RJ", 200_417), l("ES", 630_682)], { ano: 2022, uf: "ES" })).toBe("a partir de R$ 631 mil");
+    expect(entradaDoTopo([l("RJ", 1, 3)], { ano: 2022 })).toBeNull();
+  });
+});
+
+describe("privadosNosAnos", () => {
+  const p = (ano: number, uf: string, eleitos: number, eleitos_privado: number) => ({ ano, cargo: "Deputado federal", uf, eleitos, eleitos_privado });
+  const linhas = [p(2018, "MG", 53, 15), p(2018, "RJ", 46, 20), p(2022, "MG", 53, 5), p(2022, "RJ", 46, 1), { ...p(2022, "MG", 9, 9), cargo: "Senador" }];
+  it("soma os estados do recorte nas duas eleições (ou só o estado pedido)", () => {
+    expect(privadosNosAnos(linhas, { cargo: "Deputado federal" }, [2018, 2022])).toEqual({ antes: { n: 35, de: 99 }, depois: { n: 6, de: 99 } });
+    expect(privadosNosAnos(linhas, { cargo: "Deputado federal", uf: "MG" }, [2018, 2022])).toEqual({ antes: { n: 15, de: 53 }, depois: { n: 5, de: 53 } });
+  });
+  it("sem eleitos numa das duas eleições, null", () => {
+    expect(privadosNosAnos(linhas, { cargo: "Deputado federal" }, [2014, 2022])).toBeNull();
   });
 });

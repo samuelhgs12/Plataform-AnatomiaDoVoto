@@ -6,6 +6,7 @@ import type { LinhaLegenda } from "./legenda";
 import { faixaVies, posicaoNaEscala, type LinhaCadeira, type Casa, type Faixa, type Renovacao } from "./legislativo";
 import { perfilEleitos, perfilPopulacao, partes, type LinhaEleitosEstado, type LinhaEleitosInstrucao, type LinhaPopulacaoInstrucao } from "./instrucao";
 import { idadePorMunicipio, medirIdade, parear, serieVies, votadosPorMunicipio, type ChaveCargo, type LinhaEleitorado, type LinhaVies, type LinhaVotados } from "./vies";
+import { escala, espalhar } from "./grafico";
 
 // ---------- As teclas: cada pergunta do dossiê é uma tecla do teclado da urna ----------
 
@@ -333,38 +334,223 @@ export function tipicosDoCargo(linhas: LinhaMedianaQ8[], ano: number, cargo: str
   return { eleito: t(e), naoEleito: t(n), vezes: Number(n.mediana_total) > 0 ? Number(e.mediana_total) / Number(n.mediana_total) : null };
 }
 
-// ---------- P9: propaganda (q9, tabela geral) ----------
+// ---------- P9: propaganda (q9, tabelas geral e referencia; peças de /api/dinheiro/pecas) ----------
+// A seção divide só o dinheiro de propaganda ("de cada R$ 100 gastos com propaganda") e diz, ao lado, quanto a propaganda
+// pesou no gasto total. A segunda faixa segue um cargo (presidente) eleição a eleição.
 
-export interface LinhaPropaganda { ano: number; cargo: string; uf: string | null; grupo: string; soma_centavos: number; despesas_centavos: number }
-export type TipoPropaganda = "fisica" | "audiovisual" | "digital" | "resto";
-export const ROTULO_PROPAGANDA: Record<TipoPropaganda, string> = {
-  fisica: "Impresso e de rua", audiovisual: "Rádio, TV e vídeo", digital: "Internet", resto: "Outros gastos da campanha",
+export interface LinhaPropaganda { ano: number; cargo: string; uf: string | null; grupo: string; campanhas?: number; soma_centavos: number; despesas_centavos: number }
+/** A campanha típica (tabela referencia da q9): a mediana da parcela de cada tipo, por cargo + ano + UF (presidente: 'BR'). */
+export interface LinhaTipicaPropaganda { ano: number; cargo: string; uf: string; grupo: string; mediana: number; campanhas: number }
+export type TipoPropaganda = "fisica" | "digital" | "audiovisual";
+/** A ordem dos pedaços na barra: a mesma em todos os cargos, para comparar de cima para baixo. */
+export const TIPOS_PROPAGANDA: TipoPropaganda[] = ["fisica", "digital", "audiovisual"];
+export const ROTULO_PROPAGANDA: Record<TipoPropaganda, string> = { fisica: "Impresso e de rua", digital: "Internet", audiovisual: "Rádio, TV e vídeo" };
+/** O que cada tipo reúne, para a legenda. */
+export const EXEMPLOS_PROPAGANDA: Record<TipoPropaganda, string> = {
+  fisica: "santinhos, adesivos, jornais, carro de som", digital: "impulsionamento e páginas", audiovisual: "programas, vídeos e jingles",
 };
-/** Os tipos como aparecem no meio de uma frase ("R$ 33 foram para propaganda impressa e de rua"). */
-export const PROPAGANDA_NA_FRASE: Record<Exclude<TipoPropaganda, "resto">, string> = {
-  fisica: "propaganda impressa e de rua", audiovisual: "rádio, TV e vídeo", digital: "internet",
-};
+/** O tipo como sujeito de uma frase ("a internet fica com R$ 59"). */
+export const PROPAGANDA_NA_FRASE: Record<TipoPropaganda, string> = { fisica: "o impresso e de rua", digital: "a internet", audiovisual: "rádio, TV e vídeo" };
+/** O tipo depois de um verbo de gasto ("puseram R$ 59 na internet"). */
+export const PROPAGANDA_EM: Record<TipoPropaganda, string> = { fisica: "em impresso e de rua", digital: "na internet", audiovisual: "em rádio, TV e vídeo" };
+/** O cargo que a manchete põe em contraste com os outros, e cuja série vira a segunda faixa. */
+export const CARGO_CONTRASTE_P9 = "Presidente";
+/** A primeira eleição em que a lei permitiu pagar para impulsionar conteúdo na internet (Lei 13.488/2017). */
+export const ANO_IMPULSIONAMENTO = 2018;
+/** Abaixo disso (de cada R$ 100), o pedaço da barra fica sem número: o valor está na descrição e na legenda. */
+export const MIN_NUMERO_BARRA = 5;
+/** Abaixo disso, o número do pedaço sai em letra menor. */
+export const ESTREITO_BARRA = 9;
 
-/** Os três tipos de propaganda do maior para o menor, sem "outros gastos": a manchete destaca o que levou mais. */
-export function propagandaEmOrdem<T extends { tipo: TipoPropaganda; de100: number }>(partes: T[]): (T & { tipo: Exclude<TipoPropaganda, "resto"> })[] {
-  return partes.filter((p): p is T & { tipo: Exclude<TipoPropaganda, "resto"> } => p.tipo !== "resto").sort((a, b) => b.de100 - a.de100);
+export interface PropagandaCargo {
+  ano: number; cargo: string; campanhas: number | null;
+  /** De cada R$ 100 gastos com propaganda (maiores restos: os três somam 100). */ de100: Record<TipoPropaganda, number>;
+  /** Propaganda ÷ todas as despesas das mesmas campanhas (0 a 1). */ parteDoGasto: number;
+}
+
+/** A divisão da propaganda de um cargo num ano (seis estados juntos ou, para presidente, a campanha nacional). */
+export function propagandaDoCargo(linhas: LinhaPropaganda[], ano: number, cargo: string): PropagandaCargo | null {
+  const doCargo = linhas.filter((l) => l.ano === ano && l.cargo === cargo && l.uf == null);
+  if (!doCargo.length) return null;
+  const valores = TIPOS_PROPAGANDA.map((t) => doCargo.filter((l) => l.grupo === `propaganda_${t}`).reduce((s, l) => s + Number(l.soma_centavos), 0));
+  const propaganda = valores.reduce((s, v) => s + v, 0);
+  const total = Number(doCargo[0].despesas_centavos);
+  if (propaganda <= 0 || !(total > 0)) return null;
+  const inteiros = maioresRestos(valores);
+  const campanhas = doCargo[0].campanhas == null ? null : Number(doCargo[0].campanhas);
+  return {
+    ano, cargo, campanhas,
+    de100: Object.fromEntries(TIPOS_PROPAGANDA.map((t, i) => [t, inteiros[i]])) as Record<TipoPropaganda, number>,
+    parteDoGasto: propaganda / total,
+  };
+}
+
+/** Todas as eleições de um cargo, da mais antiga à mais recente (a segunda faixa). */
+export function serieDoCargo(linhas: LinhaPropaganda[], cargo: string): PropagandaCargo[] {
+  const anos = [...new Set(linhas.filter((l) => l.cargo === cargo && l.uf == null).map((l) => l.ano))].sort((a, b) => a - b);
+  return anos.map((ano) => propagandaDoCargo(linhas, ano, cargo)).filter((p): p is PropagandaCargo => p !== null);
+}
+
+/** O tipo que levou mais (empate: o primeiro na ordem da barra). */
+export const tipoLider = (p: PropagandaCargo): TipoPropaganda => TIPOS_PROPAGANDA.reduce((a, t) => (p.de100[t] > p.de100[a] ? t : a));
+
+/** Os pedaços de uma barra, na ordem fixa: o número só quando cabe (pedaço estreito: letra menor). */
+export function segmentosBarra(de100: Record<TipoPropaganda, number>): { tipo: TipoPropaganda; de100: number; numero: boolean; estreito: boolean }[] {
+  return TIPOS_PROPAGANDA.map((tipo) => ({ tipo, de100: de100[tipo], numero: de100[tipo] >= MIN_NUMERO_BARRA, estreito: de100[tipo] < ESTREITO_BARRA }));
+}
+
+/** A campanha típica de um cargo, por ano: a mediana da parcela de cada tipo, em reais de cada R$ 100. Só anos com os três tipos. */
+export function tipicaDoCargo(linhas: LinhaTipicaPropaganda[], cargo: string, uf = "BR"): Map<number, Record<TipoPropaganda, number>> {
+  const porAno = new Map<number, Partial<Record<TipoPropaganda, number>>>();
+  for (const l of linhas) {
+    if (l.cargo !== cargo || l.uf !== uf) continue;
+    const tipo = TIPOS_PROPAGANDA.find((t) => l.grupo === `propaganda_${t}`);
+    if (!tipo) continue;
+    const r = porAno.get(l.ano) ?? {};
+    r[tipo] = Math.round(Number(l.mediana) * 100);
+    porAno.set(l.ano, r);
+  }
+  const out = new Map<number, Record<TipoPropaganda, number>>();
+  for (const [ano, r] of porAno) if (TIPOS_PROPAGANDA.every((t) => r[t] !== undefined)) out.set(ano, r as Record<TipoPropaganda, number>);
+  return out;
+}
+
+/** Uma peça de propaganda de /api/dinheiro/pecas (o que a descrição da despesa diz que foi comprado). */
+export interface PecaPropaganda { termo: string; grupo: string; generico: boolean; centavos: number }
+
+/** A resposta de /api/dinheiro/pecas; "em preparação" (202), erro ou lista vazia viram null. */
+export function lerPecas(resposta: unknown): PecaPropaganda[] | null {
+  if (!Array.isArray(resposta)) return null;
+  const pecas = resposta
+    .filter((t): t is Record<string, unknown> => !!t && typeof t === "object" && typeof (t as Record<string, unknown>).termo === "string")
+    .map((t) => ({ termo: t.termo as string, grupo: String(t.grupo ?? ""), generico: t.generico === true, centavos: Number(t.centavos) || 0 }));
+  return pecas.length ? pecas : null;
+}
+
+/** A parte de uma peça na propaganda do recorte (0 a 1): a soma das peças é o total de propaganda. */
+function parteDaPeca(pecas: PecaPropaganda[], termo: string): number {
+  const total = pecas.reduce((s, p) => s + p.centavos, 0);
+  const p = pecas.find((x) => x.termo === termo);
+  return total > 0 && p ? p.centavos / total : 0;
+}
+
+/** Artigo das peças que podem entrar na manchete ("e o santinho, menos de R$ 1"); sem artigo conhecido, vai sem. */
+const ARTIGO_PECA: Record<string, string> = { santinho: "o", adesivo: "o", panfleto: "o", jornal: "o", "bóton": "o", bandeira: "a", faixa: "a" };
+/** Abaixo disso (fração da propaganda), a peça "sumiu" no cargo de contraste. */
+const PECA_SUMIU = 0.05;
+const listaPt = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
+const faixaReais = (a: number, b: number) => (a === b ? `R$ ${a}` : `de R$ ${a} a R$ ${b}`);
+const reaisDe100 = (parte: number) => (parte < 0.01 ? "menos de R$ 1" : `R$ ${Math.round(parte * 100)}`);
+
+export interface CargoP9 { prop: PropagandaCargo; pecas: PecaPropaganda[] | null }
+export interface MancheteP9 { chave: "pecas" | "tipos" | "simples"; valores: Record<string, string | number> }
+
+/**
+ * A manchete única da seção, comparando os cargos com o de contraste (presidente). Três níveis, do mais concreto ao mais
+ * simples, conforme o que os dados sustentam:
+ * - "pecas": os outros cargos têm as mesmas duas peças específicas no topo, o contraste lidera na internet e uma das duas
+ *   peças quase some nele ("adesivo e santinho levam de R$ 40 a R$ 50…; na de presidente, a internet leva R$ 59…");
+ * - "tipos": os outros cargos têm o mesmo tipo líder e o contraste, outro (sem as peças, ou se elas não se repetem);
+ * - "simples": a divisão do primeiro cargo.
+ */
+export function mancheteP9(cargos: CargoP9[]): MancheteP9 | null {
+  if (!cargos.length) return null;
+  const pres = cargos.find((c) => c.prop.cargo === CARGO_CONTRASTE_P9);
+  const outros = cargos.filter((c) => c !== pres);
+  if (pres && outros.length) {
+    const nomes = listaPt(outros.map((c) => c.prop.cargo.toLowerCase()));
+    const pecasPres = pres.pecas;
+    if (pecasPres && tipoLider(pres.prop) === "digital" && outros.every((c) => c.pecas)) {
+      const pares = outros.map((c) => c.pecas!.filter((t) => !t.generico).sort((a, b) => b.centavos - a.centavos).slice(0, 2).map((t) => t.termo));
+      const [x, y] = pares[0];
+      if (x && y && pares.every((p) => p.length === 2 && p.includes(x) && p.includes(y))) {
+        const noTotal = (termo: string) => outros.reduce((s, c) => s + parteDaPeca(c.pecas!, termo), 0);
+        const [p1, p2] = [x, y].sort((a, b) => noTotal(b) - noTotal(a));
+        const somas = outros.map((c) => Math.round((parteDaPeca(c.pecas!, p1) + parteDaPeca(c.pecas!, p2)) * 100));
+        const menor = parteDaPeca(pecasPres, p1) <= parteDaPeca(pecasPres, p2) ? p1 : p2;
+        if (parteDaPeca(pecasPres, menor) < PECA_SUMIU) {
+          return {
+            chave: "pecas",
+            valores: {
+              cargos: nomes, pecas: `${p1} e ${p2}`, faixa: faixaReais(Math.min(...somas), Math.max(...somas)), internet: pres.prop.de100.digital,
+              peca: [ARTIGO_PECA[menor], menor].filter(Boolean).join(" "), resto: reaisDe100(parteDaPeca(pecasPres, menor)),
+            },
+          };
+        }
+      }
+    }
+    const lideres = outros.map((c) => tipoLider(c.prop));
+    const tPres = tipoLider(pres.prop);
+    if (lideres.every((t) => t === lideres[0]) && tPres !== lideres[0]) {
+      const vs = outros.map((c) => c.prop.de100[lideres[0]]);
+      return {
+        chave: "tipos",
+        valores: { cargos: nomes, tipo: PROPAGANDA_NA_FRASE[lideres[0]], faixa: faixaReais(Math.min(...vs), Math.max(...vs)), tipoPres: PROPAGANDA_NA_FRASE[tPres], valorPres: pres.prop.de100[tPres] },
+      };
+    }
+  }
+  const c = cargos[0].prop, t = tipoLider(c);
+  return { chave: "simples", valores: { cargo: c.cargo.toLowerCase(), ano: c.ano, valor: c.de100[t], tipo: PROPAGANDA_EM[t] } };
+}
+
+/** O gráfico de inclinação da segunda faixa: posições prontas para o SVG. */
+export interface Inclinacao {
+  anos: { ano: number; x: number }[];
+  linhas: { tipo: TipoPropaganda; pontos: { x: number; y: number; v: number }[]; yInicio: number; yFim: number }[];
+  /** onde a internet passa rádio, TV e vídeo (o primeiro cruzamento), com as duas eleições do trecho */
+  cruzamento: { x: number; y: number; de: number; ate: number } | null;
+  topo: number; base: number;
 }
 
 /**
- * De cada R$ 100 que as campanhas do cargo gastaram (seis estados juntos), quanto foi para cada tipo de propaganda e
- * quanto para o resto. Os quatro números somam 100.
+ * Uma linha por tipo ligando as eleições, na escala de 0 ao múltiplo de 10 acima do maior valor. Os rótulos das pontas
+ * se afastam (`vao`) para não se sobrepor; o cruzamento marca onde a internet passa rádio, TV e vídeo.
  */
-export function propagandaDe100(linhas: LinhaPropaganda[], ano: number, cargo: string): { tipo: TipoPropaganda; de100: number; parte: number }[] | null {
-  const doCargo = linhas.filter((l) => l.ano === ano && l.cargo === cargo && l.uf == null);
-  const total = doCargo.length ? Number(doCargo[0].despesas_centavos) : 0;
-  if (total <= 0) return null;
-  const valor = (g: string) => doCargo.filter((l) => l.grupo === `propaganda_${g}`).reduce((s, l) => s + Number(l.soma_centavos), 0);
-  const tipos: TipoPropaganda[] = ["fisica", "audiovisual", "digital"];
-  const brutos = tipos.map(valor);
-  const resto = Math.max(0, total - brutos.reduce((s, v) => s + v, 0));
-  const todos = [...brutos, resto];
-  const inteiros = maioresRestos(todos);
-  return [...tipos, "resto" as const].map((tipo, i) => ({ tipo, de100: inteiros[i], parte: todos[i] / total }));
+export function inclinacaoPropaganda(
+  serie: PropagandaCargo[],
+  d = { esquerda: 70, direita: 530, topo: 24, base: 290, vao: 18 },
+): Inclinacao | null {
+  if (serie.length < 2) return null;
+  const max = Math.max(10, Math.ceil(Math.max(...serie.flatMap((s) => TIPOS_PROPAGANDA.map((t) => s.de100[t]))) / 10) * 10);
+  const x = escala(0, serie.length - 1, d.esquerda, d.direita);
+  const y = escala(0, max, d.base, d.topo);
+  const linhas = TIPOS_PROPAGANDA.map((tipo) => ({ tipo, pontos: serie.map((s, i) => ({ x: x(i), y: y(s.de100[tipo]), v: s.de100[tipo] })) }));
+  const inicio = espalhar(linhas.map((l) => l.pontos[0].y), d.vao, d.topo - 6, d.base + 6);
+  const fim = espalhar(linhas.map((l) => l.pontos[l.pontos.length - 1].y), d.vao, d.topo - 6, d.base + 6);
+  let cruzamento: Inclinacao["cruzamento"] = null;
+  for (let i = 0; i + 1 < serie.length && !cruzamento; i++) {
+    const a = serie[i].de100.digital - serie[i].de100.audiovisual, b = serie[i + 1].de100.digital - serie[i + 1].de100.audiovisual;
+    if (a < 0 && b > 0) {
+      const t = a / (a - b);
+      const v = serie[i].de100.digital + (serie[i + 1].de100.digital - serie[i].de100.digital) * t;
+      cruzamento = { x: x(i) + (x(i + 1) - x(i)) * t, y: y(v), de: serie[i].ano, ate: serie[i + 1].ano };
+    }
+  }
+  return {
+    anos: serie.map((s, i) => ({ ano: s.ano, x: x(i) })),
+    linhas: linhas.map((l, k) => ({ ...l, yInicio: inicio[k], yFim: fim[k] })),
+    cruzamento, topo: d.topo, base: d.base,
+  };
+}
+
+/**
+ * Os números da segunda faixa: a manchete ("troca" quando a internet começa atrás de rádio, TV e vídeo e termina na
+ * frente; senão "subida"), a confirmação pela campanha típica (só com a típica da primeira e da última eleição) e a nota
+ * do impulsionamento (só quando a série começa no ano em que ele passou a valer).
+ */
+export function textosSerieP9(serie: PropagandaCargo[], tipica: Map<number, Record<TipoPropaganda, number>>): {
+  chave: "troca" | "subida"; valores: Record<string, string | number>; tipica: Record<string, number> | null; impulsionamento: boolean;
+} | null {
+  if (serie.length < 2) return null;
+  const a = serie[0], z = serie[serie.length - 1];
+  const troca = a.de100.audiovisual > a.de100.digital && z.de100.digital > z.de100.audiovisual;
+  const ta = tipica.get(a.ano), tz = tipica.get(z.ano);
+  return {
+    chave: troca ? "troca" : "subida",
+    valores: { cargo: a.cargo.toLowerCase(), anoIni: a.ano, anoFim: z.ano, dIni: a.de100.digital, dFim: z.de100.digital, avIni: a.de100.audiovisual, avFim: z.de100.audiovisual },
+    tipica: ta && tz ? { dIni: ta.digital, dFim: tz.digital, avIni: ta.audiovisual, avFim: tz.audiovisual } : null,
+    impulsionamento: a.ano === ANO_IMPULSIONAMENTO,
+  };
 }
 
 // ---------- P5: voto de legenda (q5, tabela legenda) ----------
@@ -932,7 +1118,7 @@ export function custoNoTempo(linhas: LinhaCusto[], cargo: string): { ano: number
  * aproximado, do que recebeu menos (1) ao que recebeu mais (4); 0 = não recebeu dinheiro público; −1 = sem prestação
  * de contas final (valor desconhecido).
  */
-export interface LinhaSucessoQ8 { ano: number; cargo: string; uf: string | null; faixa: number; candidaturas: number; eleitos: number }
+export interface LinhaSucessoQ8 { ano: number; cargo: string; uf: string | null; faixa: number; candidaturas: number; eleitos: number; publico_min?: number }
 export interface FaixaSucesso { faixa: number; candidaturas: number; eleitos: number; taxa: number }
 
 /** A taxa de eleição em cada faixa de dinheiro público, nos seis estados (somas dos estados; sem a faixa −1). */
@@ -947,12 +1133,6 @@ export function sucessoPorFaixa(linhas: LinhaSucessoQ8[], ano: number, cargo: st
   return [...soma.entries()].sort((a, b) => a[0] - b[0]).filter(([, s]) => s.candidaturas > 0)
     .map(([faixa, s]) => ({ faixa, ...s, taxa: s.eleitos / s.candidaturas }));
 }
-
-/** A maior taxa entre os grupos abaixo do topo (faixas 0 a 3): "no máximo N de cada 100". */
-export const maiorForaDoTopo = (faixas: FaixaSucesso[]) => {
-  const fora = faixas.filter((f) => f.faixa < 4);
-  return fora.length ? Math.max(...fora.map((f) => f.taxa)) : null;
-};
 
 /** A parte de estreantes entre as cadeiras da casa (seis estados) em cada ano. */
 export function estreantesPorAno(linhas: LinhaCadeira[], casa: Casa): { ano: number; total: number; estreantes: number; parte: number }[] {

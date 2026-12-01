@@ -5,7 +5,8 @@
 
 import { nomeProprio } from "./abstencao";
 import type { Fonte, LinhaMediana } from "./financiamento";
-import { reais } from "./format";
+import { inteiro, reais } from "./format";
+import { maioresRestos } from "./inicio";
 import { LARGURA_LETRA } from "./nuvem";
 import { noEstado } from "./propaganda";
 import type { CarreiraItem, Receitas } from "./types";
@@ -289,4 +290,111 @@ export function reguaComparacao(c: CarreiraItem, parte: number, medianas: LinhaM
     };
   }
   return sem();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A pergunta 8 pela QUANTIA de dinheiro público, como na página inicial e no mapa: onde a campanha ficou entre os
+// concorrentes da mesma disputa. Cargos proporcionais: o grupo dela (tabela sucesso da q8 no estado; cidades_sucesso na
+// cidade, para vereador), achado pelo valor que recebeu. Cargos de uma vaga: o valor de cada candidato da disputa.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Uma linha das tabelas sucesso (estado) ou cidades_sucesso (cidade) da q8: um grupo de dinheiro público numa disputa. */
+export interface LinhaGrupoPublico { ano: number; cargo: string; uf: string | null; faixa: number; candidaturas: number; eleitos: number; publico_min?: number; publico_max?: number; cod_ibge?: string }
+
+/** O nome de um grupo no meio da frase ("entre os 25% que mais receberam"), nas faixas 1 a 4. */
+const GRUPO_NA_FRASE: Record<number, string> = {
+  1: "entre os 25% que menos receberam", 2: "abaixo do meio entre quem recebeu", 3: "acima do meio entre quem recebeu", 4: "entre os 25% que mais receberam",
+};
+
+/**
+ * O grupo de uma campanha pelo dinheiro público que ela recebeu: 0 se não recebeu nada; senão, o maior grupo cujo menor
+ * valor não passa do dela (os limites vêm da própria q8, com a mesma medida). null sem os limites (uma API anterior às
+ * colunas publico_min e publico_max na tabela da cidade).
+ */
+export function grupoDaCampanha(publico: number, linhas: LinhaGrupoPublico[]): number | null {
+  if (!(publico > 0)) return 0;
+  const comLimite = linhas.filter((l) => l.faixa >= 1 && l.faixa <= 4 && Number.isFinite(Number(l.publico_min)) && Number(l.publico_max) > 0);
+  if (!comLimite.length) return null;
+  const abaixo = comLimite.filter((l) => Number(l.publico_min) <= publico + 0.005).sort((a, b) => b.faixa - a.faixa);
+  return abaixo.length ? abaixo[0].faixa : Math.min(...comLimite.map((l) => l.faixa));
+}
+
+/** As faixas da disputa (somadas, sem a −1 de quem não prestou contas), no formato de ligacaoP8. */
+export const faixasDaDisputa = (linhas: LinhaGrupoPublico[]) =>
+  [0, 1, 2, 3, 4].map((faixa) => linhas.filter((l) => l.faixa === faixa)
+    .reduce((s, l) => ({ ...s, candidaturas: s.candidaturas + Number(l.candidaturas), eleitos: s.eleitos + Number(l.eleitos) }), { faixa, candidaturas: 0, eleitos: 0 }));
+
+/** A manchete em três pedaços: o começo, o trecho destacado e o resto. */
+export interface FraseP8Perfil { antes: string; destaque: string; depois: string }
+
+/**
+ * A manchete de um cargo proporcional: o grupo da campanha na disputa e quantos eleitos saíram dele. `lugar`: "em Minas
+ * Gerais", "em Sete Lagoas". Quem não recebeu: "como N dos M candidatos"; um eleito sozinho no grupo dele: "Foi o único
+ * desse grupo a se eleger"; os outros: "Desse grupo saíram X dos Y eleitos".
+ */
+export function fraseGrupo(c: CarreiraItem, publico: number, faixa: number, faixas: { faixa: number; candidaturas: number; eleitos: number }[], lugar: string): FraseP8Perfil {
+  const antes = `Na campanha de ${c.ano} a ${c.cargo.toLowerCase()}, `;
+  const g = faixas.find((f) => f.faixa === faixa) ?? { candidaturas: 0, eleitos: 0 };
+  const C = faixas.reduce((s, f) => s + f.candidaturas, 0), E = faixas.reduce((s, f) => s + f.eleitos, 0);
+  const eleitos = (n: number) => `${inteiro(n)} ${n === 1 ? "eleito" : "eleitos"}`;
+  if (faixa === 0) {
+    return {
+      antes, destaque: "não recebeu dinheiro público",
+      depois: `, como ${inteiro(g.candidaturas)} dos ${inteiro(C)} candidatos ${lugar}. ${g.eleitos ? `Lá, ${inteiro(g.eleitos)} dos ${eleitos(E)} também não ${g.eleitos === 1 ? "recebeu" : "receberam"}.` : `Nenhum dos ${eleitos(E)} estava nesse grupo.`}`,
+    };
+  }
+  const depois = c.eleito && g.eleitos === 1 ? " Foi o único desse grupo a se eleger."
+    : ` Desse grupo ${g.eleitos === 1 ? "saiu 1" : `saíram ${inteiro(g.eleitos)}`} dos ${eleitos(E)}.`;
+  return { antes: `${antes}recebeu ${reais(publico)} de dinheiro público, `, destaque: `${GRUPO_NA_FRASE[faixa]} ${lugar}`, depois: `.${depois}` };
+}
+
+/** Um candidato de uma disputa de uma vaga, com o dinheiro público que recebeu (GET /api/candidaturas/<id>/receitas). */
+export interface AdversarioP8 { id_candidatura: number; nome: string; eleito: boolean; publico: number }
+export interface LinhaAdversario extends AdversarioP8 { parte: number; esta: boolean; texto: string }
+
+/** Os candidatos da disputa do maior ao menor dinheiro público, com a largura da barra (0 a 1 do maior). */
+export function adversariosPorValor(lista: AdversarioP8[], esta: number): LinhaAdversario[] {
+  const ordem = [...lista].sort((a, b) => b.publico - a.publico || a.nome.localeCompare(b.nome, "pt-BR"));
+  const maior = ordem[0]?.publico ?? 0;
+  return ordem.map((a) => ({ ...a, parte: maior > 0 ? a.publico / maior : 0, esta: a.id_candidatura === esta, texto: a.publico > 0 ? valorCurto(a.publico) : "nada" }));
+}
+
+/**
+ * A manchete de um cargo de uma vaga: a posição da campanha pelo dinheiro público entre os N candidatos. O primeiro:
+ * "o maior valor … : R$ 129 milhões, contra R$ 67 milhões do segundo". Sem dinheiro público: "como K dos N candidatos".
+ */
+export function fraseAdversarios(c: CarreiraItem, linhas: LinhaAdversario[]): FraseP8Perfil | null {
+  const i = linhas.findIndex((l) => l.esta);
+  if (i < 0) return null;
+  const n = linhas.length, a = linhas[i], antes = `Na campanha de ${c.ano} a ${c.cargo.toLowerCase()}, `;
+  if (!(a.publico > 0)) {
+    const sem = linhas.filter((l) => !(l.publico > 0)).length;
+    return { antes, destaque: "não recebeu dinheiro público", depois: sem > 1 ? `, como ${sem} dos ${n} candidatos.` : `, o único dos ${n} candidatos.` };
+  }
+  const empatados = linhas.filter((l) => l.publico === a.publico).length;
+  const posicao = linhas.findIndex((l) => l.publico === a.publico) + 1;
+  if (posicao === 1 && empatados === 1) {
+    const segundo = linhas[1];
+    return { antes: `${antes}recebeu `, destaque: `o maior valor de dinheiro público entre os ${n} candidatos`,
+      depois: segundo ? `: ${reais(a.publico)}, contra ${reais(segundo.publico)} do segundo.` : `: ${reais(a.publico)}.` };
+  }
+  return { antes: `${antes}recebeu ${reais(a.publico)} de dinheiro público, `, destaque: `o ${posicao}º maior valor entre os ${n} candidatos`, depois: "." };
+}
+
+/** De onde veio o dinheiro, numa barra só: as cinco fontes na ordem (públicas primeiro), em reais de cada R$ 100. */
+export function origemDoDinheiro(r: Receitas): { chave: Fonte; rotulo: string; de100: number; parte: number; publico: boolean }[] {
+  const fontes = GRUPOS_FONTES.flatMap((g) => g.fontes.map((f) => ({ ...f, publico: g.chave === "publico" })));
+  const valores = fontes.map((f) => Math.max(r[f.chave] ?? 0, 0));
+  const total = valores.reduce((s, v) => s + v, 0);
+  if (total <= 0) return [];
+  const de100 = maioresRestos(valores);
+  return fontes.map((f, i) => ({ chave: f.chave, rotulo: f.rotulo, de100: de100[i], parte: valores[i] / total, publico: f.publico })).filter((f) => f.parte > 0);
+}
+
+/** O município da candidatura (nome e UF da carreira) na lista de municípios, para achar o código do IBGE. */
+export function municipioDaCampanha(c: CarreiraItem, municipios: { cod_ibge: string; nome: string; uf: string }[]): { cod_ibge: string; nome: string } | null {
+  if (!c.municipio || !c.uf) return null;
+  const chave = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().trim();
+  const m = municipios.find((x) => x.uf === c.uf && chave(x.nome) === chave(c.municipio!));
+  return m ? { cod_ibge: m.cod_ibge, nome: nomeProprio(m.nome) } : null;
 }

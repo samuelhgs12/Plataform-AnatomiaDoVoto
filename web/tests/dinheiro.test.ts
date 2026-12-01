@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ANOS_DINHEIRO, cargosDoAno, classeComPorte, escolhaMapaDinheiro, hrefMapaDinheiro, contaGasto, mediaPorCandidato, mediasPorResultado, ordenarLinhas, valorDoPorte, contaGastoEstado, corCidade, corPorFaixas, ehMunicipal, legendaPorFaixas, maisRecebeuPublico, tresGrupos, valorDoEstado, fraseTaxas, legendaCidade, qualificacao, referenciaDoPorte, textoValor, valorCidade, abaDe, anoAnterior, cidadesDoPorte, coberturaCurta, composicaoDespesas, contasDaCidade, foraDaDisputaPorte, origemDoDinheiro, contasDoEstado, contasDoPorte, diferencaRelativa, faixasDe, foraDaDisputa, fraseCobertura, ordemCandidatos, ordenarCandidatos, textoDiferenca, unidade, variacaoNominal, coberturaSelo, descricaoFatias, fatias, seloValor, seta, anosDoCargo, barrasQuartis, custoPorVoto, faixaGasto, fraseConcentracao, medidasNosAnos, partidosDeCandidatos, partidosDoRecorte, quartisDeCandidatos, quartisDoRecorte, setaMedida, totalPartidos, caminhoPecas, cargoDeCandidatos, cargosDoRecorte, deCada100, dependeram, fraseDeCada100, fraseDependeram, parteDependeu, fundoDe, maioresDeCandidatos, maioresDoRecorte, parteDoTotal, quemDe, textoDependeram, totalFundos, quartisDeEleicao, fraseQuartis, medidaDe, MEDIDAS_ANOS, MEIAS, opcoesMunicipio, ufDoMunicipio, PINTAR, SECOES_GASTARAM, telaDe, TITULO_TELA, SECOES, type ContagemFundos, type LinhaCargo, type LinhaMaior, type LinhaPartido, type LinhaQuartil, type LinhaDespesa, intervalo, barraPropaganda, parteDaPropaganda, GRUPOS_DESPESA, gastoComForaDaDisputa, foraDoRecorte, cargosComForaDaDisputa, hrefLegislativoCusto,
+  ANOS_DINHEIRO, cargosDoAno, classeComPorte, escolhaMapaDinheiro, hrefMapaDinheiro, contaGasto, mediaPorCandidato, mediasPorResultado, ordenarLinhas, valorDoPorte, contaGastoEstado, corCidade, corPorFaixas, ehMunicipal, legendaPorFaixas, maisRecebeuPublico, tresGrupos, valorDoEstado, fraseTaxas, legendaCidade, qualificacao, referenciaDoPorte, textoValor, valorCidade, abaDe, anoAnterior, cidadesDoPorte, coberturaCurta, composicaoDespesas, contasDaCidade, foraDaDisputaPorte, origemDoDinheiro, contasDoEstado, contasDoPorte, diferencaRelativa, faixasDe, foraDaDisputa, fraseCobertura, ordemCandidatos, ordenarCandidatos, textoDiferenca, unidade, variacaoNominal, coberturaSelo, descricaoFatias, fatias, seloValor, seta, anosDoCargo, barrasQuartis, custoPorVoto, faixaGasto, fraseConcentracao, medidasNosAnos, partidosDeCandidatos, partidosDoRecorte, quartisDeCandidatos, quartisDoRecorte, setaMedida, totalPartidos, caminhoPecas, cargoDeCandidatos, cargosDoRecorte, deCada100, dependeram, fraseDeCada100, fraseDependeram, parteDependeu, fundoDe, maioresDeCandidatos, maioresDoRecorte, parteDoTotal, quemDe, textoDependeram, totalFundos, quartisDeEleicao, fraseQuartis, medidaDe, MEDIDAS_ANOS, MEIAS, opcoesMunicipio, ufDoMunicipio, PINTAR, SECOES_GASTARAM, telaDe, TITULO_TELA, SECOES, type ContagemFundos, type LinhaCargo, type LinhaMaior, type LinhaPartido, type LinhaQuartil, type LinhaDespesa, intervalo, barraPropaganda, parteDaPropaganda, parteDaPropagandaNacional, cargosDoPintar, CARGO_NACIONAL, ehNacional, GRUPOS_DESPESA, gastoComForaDaDisputa, foraDoRecorte, cargosComForaDaDisputa, hrefLegislativoCusto,
 } from "../src/lib/dinheiro";
 import { reais } from "../src/lib/format";
 import type { CandidatoLocal, LinhaResumo } from "../src/lib/territorio";
@@ -978,6 +978,39 @@ describe("parteDaPropaganda", () => {
       { grupo: "pessoal", valor: 40 }, { grupo: "outros", valor: 10 }];
     expect(parteDaPropaganda(g)).toEqual({ valor: 50, total: 100, parte: 0.5 });
     expect(parteDaPropaganda([])).toBeNull();
+  });
+});
+
+describe("parteDaPropagandaNacional", () => {
+  const l = (o: Partial<{ ano: number; cargo: string; uf: string | null; grupo: string; soma_centavos: number; despesas_centavos: number }>) =>
+    ({ ano: 2026, cargo: "Presidente", uf: null, grupo: "propaganda_digital", soma_centavos: 5900, despesas_centavos: 40000, ...o });
+  it("as linhas nacionais da q9: propaganda ÷ despesas, em reais", () => {
+    const r = parteDaPropagandaNacional([l({}), l({ grupo: "propaganda_fisica", soma_centavos: 2700 }), l({ grupo: "propaganda_audiovisual", soma_centavos: 1400 }), l({ uf: "MG", soma_centavos: 99999 })], 2026, "Presidente");
+    expect(r).toEqual({ valor: 100, total: 400, parte: 0.25 });
+  });
+  it("sem linhas ou sem despesas, null", () => {
+    expect(parteDaPropagandaNacional([], 2026, "Presidente")).toBeNull();
+    expect(parteDaPropagandaNacional([l({ despesas_centavos: 0 })], 2026, "Presidente")).toBeNull();
+  });
+});
+
+describe("cargo nacional (presidente) na pergunta 9", () => {
+  it("só a pergunta 9 das eleições gerais oferece o presidente, por último", () => {
+    expect(cargosDoPintar(2026, "propaganda")).toEqual(["Deputado federal", "Deputado estadual", "Senador", "Governador", CARGO_NACIONAL]);
+    expect(cargosDoPintar(2026, "vaga")).not.toContain(CARGO_NACIONAL);
+    expect(cargosDoPintar(2024, "propaganda")).toEqual(["Vereador", "Prefeito"]);
+    expect(ehNacional("Presidente")).toBe(true);
+    expect(ehNacional("Senador")).toBe(false);
+  });
+  it("a escolha aceita o presidente na pergunta 9 e o troca pelo padrão nas outras", () => {
+    expect(escolhaMapaDinheiro({ pintar: "propaganda", cargo: "Presidente" })).toMatchObject({ ano: 2026, cargo: "Presidente" });
+    expect(escolhaMapaDinheiro({ pintar: "vaga", cargo: "Presidente" }).cargo).toBe("Deputado federal");
+    expect(escolhaMapaDinheiro({ pintar: "propaganda", ano: "2024", cargo: "Presidente" }).cargo).toBe("Vereador");
+  });
+  it("o link do presidente fica no país inteiro (sem estado); ao sair da pergunta 9, o cargo volta ao padrão e o estado volta", () => {
+    expect(hrefMapaDinheiro({ ano: 2026, cargo: "Senador", uf: "PE", pintar: "propaganda" }, { cargo: "Presidente" })).toBe("/mapa?ver=dinheiro&cargo=Presidente&pintar=propaganda#mapa");
+    expect(hrefMapaDinheiro({ ano: 2026, cargo: "Presidente", pintar: "propaganda" }, { uf: "MG" })).toBe("/mapa?ver=dinheiro&cargo=Presidente&pintar=propaganda#mapa");
+    expect(hrefMapaDinheiro({ ano: 2026, cargo: "Presidente", uf: "MG", pintar: "propaganda" }, { pintar: "vaga" })).toBe("/mapa?ver=dinheiro&uf=MG#mapa");
   });
 });
 

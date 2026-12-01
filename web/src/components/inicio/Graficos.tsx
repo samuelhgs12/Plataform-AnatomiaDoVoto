@@ -7,7 +7,7 @@ import Link from "next/link";
 import { caminho, escala, espalhar } from "@/lib/grafico";
 import { hemiciclo, FAIXAS_VIES, type Faixa, type Renovacao } from "@/lib/legislativo";
 import { NIVEIS } from "@/lib/instrucao";
-import { ladoProporcional, ROTULO_PROPAGANDA, type CarreiraExtremo, type GrupoDestino, type TipoPropaganda } from "@/lib/inicio";
+import { EXEMPLOS_PROPAGANDA, ladoProporcional, ROTULO_PROPAGANDA, TIPOS_PROPAGANDA, type CarreiraExtremo, type GrupoDestino, type Inclinacao, type TipoPropaganda } from "@/lib/inicio";
 
 
 const css = (o: Record<string, string | number>) => o as CSSProperties;
@@ -163,20 +163,78 @@ export function TipicosQuadrados({ eleito, naoEleito, rotulos, descricao }: { el
   );
 }
 
-// ---------- P9: grade de 100 (de cada R$ 100) ----------
+// ---------- P9: a propaganda de cada cargo (de cada R$ 100 gastos com propaganda) ----------
 
-export function GradeTipos({ partes, descricao }: { partes: { tipo: TipoPropaganda; de100: number }[]; descricao: string }) {
-  const celulas = partes.flatMap((p) => Array<TipoPropaganda>(p.de100).fill(p.tipo));
+export interface LinhaBarraPropaganda {
+  chave: string; cargo: string; ano: number;
+  /** ao lado do ano (ex.: "11 campanhas", quando são poucas) */ nota?: string;
+  segmentos: { tipo: TipoPropaganda; de100: number; numero: boolean; estreito: boolean }[];
+  /** a parte da propaganda no gasto total, já formatada */ parte: string;
+}
+
+/**
+ * Uma barra por cargo, dividida nos três tipos na mesma ordem; o número fica dentro do pedaço quando cabe (o valor de
+ * todos está na descrição). À direita, quanto a propaganda pesou no gasto total. A legenda diz o que cada tipo reúne.
+ */
+export function BarrasPropaganda({ linhas, cabeca, colunaParte, descricao }: { linhas: LinhaBarraPropaganda[]; cabeca: string; colunaParte: string; descricao: string }) {
   return (
-    <div className="grade-tipos">
-      <div className="grade-tipos-celulas" role="img" aria-label={descricao}>
-        {celulas.map((t, i) => <i key={i} className={`gt-${t}`} style={css({ "--i": i })} />)}
+    <div className="barras-prop">
+      <div role="img" aria-label={descricao}>
+        <p className="pb-cabeca" aria-hidden="true"><span /><span>{cabeca}</span><span>{colunaParte}</span></p>
+        {linhas.map((l, k) => (
+          <div key={l.chave} className="pb-linha" aria-hidden="true" style={css({ "--i": k })}>
+            <span className="pb-rotulo"><b>{l.cargo}</b><small>{l.ano}{l.nota ? ` · ${l.nota}` : ""}</small></span>
+            <span className="pb-barra">
+              {l.segmentos.filter((s) => s.de100 > 0).map((s) => (
+                <span key={s.tipo} className={`pb-seg pb-${s.tipo}${s.estreito ? " estreito" : ""}`} style={css({ "--p": s.de100 })}>{s.numero && <b>{s.de100}</b>}</span>
+              ))}
+            </span>
+            <b className="pb-parte">{l.parte}</b>
+          </div>
+        ))}
       </div>
-      <ul className="grade-tipos-legenda">
-        {partes.map((p) => (
-          <li key={p.tipo}><i className={`gt-${p.tipo}`} aria-hidden="true" /><b>R$ {p.de100}</b> {ROTULO_PROPAGANDA[p.tipo].toLowerCase()}</li>
+      <ul className="pb-legenda">
+        {TIPOS_PROPAGANDA.map((t) => (
+          <li key={t}><i className={`pb-${t}`} aria-hidden="true" /><span><b>{ROTULO_PROPAGANDA[t]}</b>: {EXEMPLOS_PROPAGANDA[t]}</span></li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * Inclinação: uma linha por tipo ligando as eleições de um cargo. Internet e rádio, TV e vídeo em cor; o impresso, que
+ * pouco muda, em cinza. O valor e o nome ficam nas pontas (sem legenda à parte); o círculo marca onde a internet passa
+ * rádio, TV e vídeo, e a nota embaixo diz entre quais eleições.
+ */
+export function InclinacaoPropaganda({ dados, cruzamento, descricao }: { dados: Inclinacao; cruzamento: string | null; descricao: string }) {
+  const L = 720, A = dados.base + 40;
+  const ultimo = dados.anos[dados.anos.length - 1];
+  return (
+    <div className="inclinacao">
+      <svg viewBox={`0 0 ${L} ${A}`} role="img" aria-label={descricao}>
+        {dados.anos.map((a) => (
+          <g key={a.ano}>
+            <line className="inc-guia" x1={a.x} x2={a.x} y1={dados.topo} y2={dados.base} />
+            <text className="inc-ano" x={a.x} y={dados.base + 26} textAnchor="middle">{a.ano}</text>
+          </g>
+        ))}
+        <line className="inc-base" x1={dados.anos[0].x} x2={ultimo.x} y1={dados.base} y2={dados.base} />
+        {dados.linhas.map((l) => (
+          <g key={l.tipo} className={`inc-linha pb-${l.tipo}`}>
+            <path d={caminho(l.pontos)} />
+            {l.pontos.map((p, i) => (
+              <circle key={i} cx={p.x} cy={p.y} r={5.5}><title>{`${ROTULO_PROPAGANDA[l.tipo]}, ${dados.anos[i].ano}: R$ ${p.v} de cada R$ 100`}</title></circle>
+            ))}
+            <text x={dados.anos[0].x - 14} y={l.yInicio + 5} textAnchor="end">R$ {l.pontos[0].v}</text>
+            <text x={ultimo.x + 14} y={l.yFim + 5}>R$ {l.pontos[l.pontos.length - 1].v} <tspan className="inc-nome">{ROTULO_PROPAGANDA[l.tipo]}</tspan></text>
+          </g>
+        ))}
+        {dados.cruzamento && <circle className="inc-cruza" cx={dados.cruzamento.x} cy={dados.cruzamento.y} r={11} />}
+      </svg>
+      {dados.cruzamento && cruzamento && (
+        <p className="inc-nota"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /></svg>{cruzamento}</p>
+      )}
     </div>
   );
 }
@@ -510,26 +568,6 @@ export function BarrasProporcao({ itens, escala, media, mediaTexto, descricao }:
           </li>
         ))}
       </ol>
-    </div>
-  );
-}
-
-// ---------- P8: taxa de eleição por grupo (colunas) ----------
-
-export function ColunasTaxa({ itens, eixo, descricao }: { itens: { chave: string; rotulo: string; taxa: number; destaque?: boolean; tracejado?: boolean }[]; eixo: [string, string]; descricao: string }) {
-  const max = Math.max(...itens.map((i) => i.taxa), 0.0001);
-  return (
-    <div className="escada colunas-taxa" role="img" aria-label={descricao}>
-      <ol style={{ gridTemplateColumns: `repeat(${itens.length}, minmax(0, 1fr))` }}>
-        {itens.map((it, k) => (
-          <li key={it.chave} className={`ini-degrau${it.destaque ? " destaque" : ""}${it.tracejado ? " sem-bens" : ""}`} style={css({ "--h": `${(it.taxa / max) * 100}%`, "--i": k })}>
-            <span className="ini-degrau-valor">{n1(it.taxa * 100)}</span>
-            <span className="ini-degrau-barra" />
-            <span className="ini-degrau-rotulo">{it.rotulo}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="escada-eixo" aria-hidden="true"><span>{eixo[0]}</span><span>{eixo[1]}</span></p>
     </div>
   );
 }

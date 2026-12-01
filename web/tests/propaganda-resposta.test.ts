@@ -2,10 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { normalizarTermo, type PorTipo, type TermoNuvem } from "../src/lib/nuvem";
 import {
-  analisar, barraPecas, comparacao, composicaoPorTipo, DEGRAUS_BARRA, descricaoBarra, fraseComparacao, larguraParaRotulo, linhaNada,
-  manchetePecas, mostrarBarra, mostrarNuvem, noEstado, numerosDestaque, parteDosGastos, parteTabela, PECA_MANCHETE, pecaManchete,
-  pecasDaManchete, tabelaCategorias, tabelaPecas, TIPO_COMUM, tipoComum, tipoDominante, tiposPorValor, totalTabela, UF_COM_PREPOSICAO, LIMIAR_GRUPO_MINIMO, LIMIAR_GRUPO_PEQUENO,
-  grupoPequeno, legendaTipica, mediana, NOTA_DESPESA_DUPLA, temDespesaDupla, tipica, tipicasPorTipo, type LinhaParcelas,
+  analisar, composicaoPorTipo, mostrarNuvem, noEstado, numerosDestaque, parteDosGastos, parteTabela, PECA_MANCHETE, pecaManchete,
+  tabelaCategorias, tabelaPecas, TIPO_COMUM, tipoComum, tipoDominante, tiposPorValor, totalTabela, UF_COM_PREPOSICAO, LIMIAR_GRUPO_PEQUENO,
+  grupoPequeno, mediana, NOTA_DESPESA_DUPLA, temDespesaDupla, tipica, tipicasPorTipo, type LinhaParcelas,
   type Categoria, type LinhaReferencia,
 } from "../src/lib/propaganda";
 
@@ -33,8 +32,6 @@ const caso = (pecas: TermoNuvem[], o: { categorias?: Categoria[]; despesas?: num
   return { a, tipos: composicaoPorTipo(a), total: a.propagandaCentavos, pecas, despesas: a.totalCentavos };
 };
 type Caso = ReturnType<typeof caso>;
-const manchete = (c: Caso) => manchetePecas(c.pecas, c.tipos, c.total);
-const barra = (c: Caso) => barraPecas(c.tipos, c.pecas, c.total);
 const analise = (c: Caso) => c.a;
 const sp = (s: string | null) => s?.replace(/\s/g, " ");   // formatos de moeda usam espaço não separável
 
@@ -68,8 +65,6 @@ const prefeito = () => caso([
 const vereador = () => caso([peca("santinho", [[FIS, 117_000]])], { despesas: 300_000 });
 const ref = (o: Partial<LinhaReferencia>): LinhaReferencia => ({ ano: 2018, id_cargo: 5, cargo: "Senador", uf: "MG", grupo: FIS, mediana: 0.68, campanhas: 12, ...o });
 const senadorMG = { id_cargo: 5, cargo: "Senador", ano: 2018, uf: "MG" };
-const vereadorMG = { id_cargo: 13, cargo: "Vereador", ano: 2024, uf: "MG" };
-const r = (mediana: number) => [ref({ id_cargo: 13, ano: 2024, mediana, campanhas: 29_929 })];
 
 describe("PECA_MANCHETE e TIPO_COMUM", () => {
   it("toda peça do dicionário da API (api/app/nuvem.py, PECA) tem forma por extenso", () => {
@@ -111,30 +106,6 @@ describe("UF_COM_PREPOSICAO e noEstado", () => {
   });
 });
 
-describe("manchetePecas", () => {
-  it("campanhas reais: Dilma, governador RJ 2018, prefeito MG 2020 (com 'jornais'), vereador de 1 peça", () => {
-    expect(manchete(dilma())).toBe("Adesivos, panfletos e santinhos.");
-    expect(manchete(governador())).toBe("Programas de rádio/TV, vídeos e santinhos.");
-    expect(manchete(prefeito())).toBe("Santinhos, jornais e anúncios na internet.");
-    expect(manchete(vereador())).toBe("Santinhos.");
-  });
-  it("para assim que cobre 80%", () => {
-    expect(manchete(caso([peca("adesivo", [[FIS, 85_000]]), peca("santinho", [[FIS, 10_000]]), peca("bandeira", [[FIS, 5_000]])]))).toBe("Adesivos.");
-  });
-  it("genérico entre 30% e 60%: pelas peças; acima de 60% (ou sem peça específica): pelo tipo dominante", () => {
-    expect(manchete(caso([peca("impressos", [[FIS, 40_000]], g), peca("santinho", [[FIS, 60_000]])]))).toBe("Santinhos.");
-    expect(manchete(caso([peca("impressos", [[FIS, 70_000]], g), peca("Facebook", [[DIG, 30_000]])])))
-      .toBe("Material impresso e de rua, sem especificar a peça.");
-    expect(manchete(caso([peca("marketing", [[AV, 50_000]], g)]))).toBe("Rádio, TV e vídeo, sem especificar a peça.");
-  });
-  it("empate no valor: ordem pelo nome; sem peças (API antiga): null", () => {
-    const c = caso([peca("santinho", [[FIS, 50_000]]), peca("adesivo", [[FIS, 50_000]])]);
-    expect(manchete(c)).toBe("Adesivos e santinhos.");
-    expect(pecasDaManchete(c.pecas).map((p) => p.termo)).toEqual(["adesivo", "santinho"]);
-    expect(manchetePecas([], c.tipos, c.total)).toBeNull();
-  });
-});
-
 describe("numerosDestaque e parteDosGastos", () => {
   it("total curto (mil, milhões), parte inteira e cor pelo tipo de maior valor", () => {
     expect(numerosDestaque(dilma().tipos, dilma().total, dilma().despesas)).toEqual({ total: "R$ 444 mil", parte: "11%", grupo: FIS });
@@ -160,185 +131,6 @@ describe("numerosDestaque e parteDosGastos", () => {
   });
 });
 
-describe("linhaNada", () => {
-  const nada = (c: Caso) => sp(linhaNada(c.tipos, c.total, c.pecas));
-  it("um tipo ausente; dois ausentes com 'nem'; nenhum: null", () => {
-    expect(nada(dilma())).toBe("Nada em rádio, TV e vídeo.");
-    expect(nada(vereador())).toBe("Nada em rádio, TV e vídeo, nem na internet.");
-    expect(nada(caso([peca("jingle", [[AV, 1]])]))).toBe("Nada em material impresso e de rua, nem na internet.");
-    const gov = governador();
-    expect(linhaNada(gov.tipos, gov.total, gov.pecas)).toBeNull();
-  });
-  it("genérico acima de 30%: 'R$ X de cada R$ 100 não dizem a peça.' na mesma linha", () => {
-    expect(nada(caso([peca("impressos", [[FIS, 40_000]], g), peca("santinho", [[FIS, 60_000]])])))
-      .toBe("Nada em rádio, TV e vídeo, nem na internet. R$ 40 de cada R$ 100 não dizem a peça.");
-    expect(nada(caso([peca("impressos", [[FIS, 30_000]], g), peca("santinho", [[FIS, 70_000]])])))
-      .toBe("Nada em rádio, TV e vídeo, nem na internet.");                 // 30% exatos: não passa
-    expect(nada(caso([peca("marketing", [[AV, 50_000]], g), peca("santinho", [[FIS, 25_000]]), peca("site", [[DIG, 25_000]])])))
-      .toBe("R$ 50 de cada R$ 100 não dizem a peça.");
-  });
-});
-
-describe("larguraParaRotulo", () => {
-  it("menor degrau da barra em que o rótulo cabe: 0 = qualquer largura; null = nunca", () => {
-    expect(larguraParaRotulo("adesivo", 0.84)).toBe(0);                // curto num segmento grande: cabe sempre
-    expect(larguraParaRotulo("Impresso e de rua", 0.25)).toBe(640);    // ~140 px / 25% = ~561 px: some no celular
-    expect(larguraParaRotulo("Impresso e de rua", 0.84)).toBe(0);
-    expect(larguraParaRotulo("Rádio, TV e vídeo", 0.10)).toBe(1600);
-    expect(larguraParaRotulo("Impresso e de rua", 0.05)).toBeNull();
-    expect(larguraParaRotulo("x", 0)).toBeNull();
-  });
-  it("todo degrau tem a regra de container query no globals.css", () => {
-    const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf-8");
-    for (const d of DEGRAUS_BARRA.slice(1)) {
-      expect(css, `degrau ${d}`).toContain(`@container barra-pp (max-width: ${d - 0.02}px) { .pp-cabe-${d} { display: none; } }`);
-    }
-  });
-});
-
-describe("barraPecas", () => {
-  const resumo = (c: Caso) => barra(c).tipos.map((t) => [t.rotulo, t.de100, t.segmentos.map((s) => `${s.rotulo} ${s.pct}`)]);
-  it("Dilma: tipo de maior valor primeiro, peças em ordem decrescente, as menores de 5% juntas em 'outras'", () => {
-    expect(resumo(dilma())).toEqual([
-      ["Impresso e de rua", 84, ["adesivo 32%", "panfleto 22%", "santinho 20%", "bóton 9%", "outras 1%"]],
-      ["Internet", 16, ["Facebook 16%"]],
-    ]);
-    const outras = barra(dilma()).tipos[0].segmentos.at(-1)!;
-    expect([outras.outras, outras.membros.map((m) => m.rotulo)]).toEqual([true, ["som", "faixa"]]);
-  });
-  it("governador: audiovisual primeiro; peça em dois tipos entra nos dois; genérica em cinza; uma pequena só fica com o nome", () => {
-    const b = barra(governador());
-    expect(b.tipos.map((t) => t.grupo)).toEqual([AV, FIS, DIG]);
-    expect(b.tipos[0].segmentos.map((s) => s.rotulo)).toEqual(["rádio/TV", "vídeo", "outras"]);   // redes, jingle, marketing < 5%
-    expect(b.tipos[1].segmentos.map((s) => s.rotulo)).toEqual(["santinho", "outras"]);
-    expect(b.tipos[1].segmentos[1].membros.map((m) => m.rotulo)).toContain("rádio/TV");          // os R$ 42,18 físicos
-    expect(b.tipos[2].segmentos.map((s) => [s.rotulo, s.generico])).toEqual([["anúncios", false], ["Facebook", false]]);
-    const p = barra(prefeito());
-    expect(p.tipos[1].segmentos.map((s) => s.rotulo)).toEqual(["anúncios", "redes"]);            // redes, 3,9%: sozinha, com o nome
-    const gen = barra(caso([peca("impressos", [[FIS, 70_000]], g), peca("santinho", [[FIS, 30_000]])]));
-    expect(gen.tipos[0].segmentos.map((s) => [s.rotulo, s.generico])).toEqual([["impressos", true], ["santinho", false]]);
-  });
-  it("uma linha por tipo, da maior parcela para a menor, com o percentual desta campanha", () => {
-    expect(barra(governador()).tipos.map((t) => [t.rotulo, t.pct])).toEqual([
-      ["Rádio, TV e vídeo", "68%"], ["Impresso e de rua", "25%"], ["Internet", "7%"]]);
-    expect(barra(dilma()).tipos.map((t) => [t.rotulo, t.pct])).toEqual([["Impresso e de rua", "84%"], ["Internet", "16%"]]);
-    const minusculo = barra(caso([peca("santinho", [[FIS, 998]]), peca("site", [[DIG, 2]])]));
-    expect(minusculo.tipos.map((t) => t.pct)).toEqual(["100%", "menos de 1%"]);           // de100 = 0, mas existe
-  });
-  it("tipos com 0% não ganham linha", () => {
-    expect(barra(dilma()).tipos.map((t) => t.grupo)).toEqual([FIS, DIG]);                 // nada em rádio, TV e vídeo
-    expect(barra(caso([peca("santinho", [[FIS, 60]]), peca("adesivo", [[FIS, 40]])])).tipos.map((t) => t.grupo)).toEqual([FIS]);
-  });
-  it("rótulo das peças numa linha só ('adesivo 32%'): o degrau sai desse texto", () => {
-    for (const s of barra(dilma()).tipos.flatMap((t) => t.segmentos)) expect(s.cabe).toBe(larguraParaRotulo(`${s.rotulo} ${s.pct}`, s.parte));
-  });
-  it("sem peças (API antiga): um segmento 'sem detalhe' por tipo, com o total oficial", () => {
-    const d = dilma();
-    const b = barraPecas(d.tipos, [], d.total);
-    expect(b.tipos.map((t) => t.segmentos.map((s) => [s.rotulo, s.centavos, s.generico]))).toEqual([
-      [["sem detalhe", 37_316_470, true]], [["sem detalhe", 7_111_581, true]]]);
-  });
-  it("mostrarBarra: não com um tipo e uma peça específica", () => {
-    expect(mostrarBarra(barra(vereador()))).toBe(false);
-    expect(mostrarBarra(barra(dilma()))).toBe(true);
-    expect(mostrarBarra(barra(caso([peca("santinho", [[FIS, 90]]), peca("adesivo", [[FIS, 10]])])))).toBe(true);
-    expect(mostrarBarra(barra(caso([peca("impressos", [[FIS, 100]], g)])))).toBe(true);
-  });
-  it("aria-label: cada tipo com esta, a típica e as peças", () => {
-    const d = dilma();
-    const t = tipicasPorTipo([ref({ mediana: 0.67 }), ref({ grupo: DIG, mediana: 0.17 })], senadorMG);
-    expect(descricaoBarra(barraPecas(d.tipos, d.pecas, d.total, t))).toBe("Impresso e de rua: esta 84%, típica 67%; adesivo 32%, panfleto 22%, "
-      + "santinho 20%, bóton 9%, outras (som e faixa) 1%. Internet: esta 16%, típica 17%; Facebook 16%.");
-    expect(descricaoBarra(barra(d))).toBe("Impresso e de rua: esta 84%; adesivo 32%, panfleto 22%, santinho 20%, bóton 9%, "
-      + "outras (som e faixa) 1%. Internet: esta 16%; Facebook 16%.");                     // sem referência: sem típica
-  });
-});
-
-describe("a típica em cada linha", () => {
-  const refs = [ref({ mediana: 0.67 }), ref({ grupo: DIG, mediana: 0.17 }), ref({ grupo: AV, mediana: 0.09 })];
-  const linhas = (b: ReturnType<typeof barra>) => b.tipos.map((t) => [t.grupo, t.tipica, t.pctTipica]);
-  it("cada tipo com a típica daquele tipo; o tipo com 0% não tem linha", () => {
-    const d = dilma();
-    expect(linhas(barraPecas(d.tipos, d.pecas, d.total, tipicasPorTipo(refs, senadorMG)))).toEqual([[FIS, 0.67, "67%"], [DIG, 0.17, "17%"]]);
-  });
-  it("grupo pequeno: a típica de cada tipo sem a própria campanha (parcela daquele tipo em 'parcelas')", () => {
-    const ps: LinhaParcelas[] = [[0.84, 0, 0.16], [0.5, 0.1, 0.4], [0.6, 0.2, 0.2], [0.7, 0, 0.3], [0.9, 0.1, 0]].map(([f, a, dg], i) => ({
-      id_candidatura: i + 1, ano: 2018, id_cargo: 5, cargo: "Senador", uf: "MG", propaganda_fisica: f, propaganda_audiovisual: a, propaganda_digital: dg }));
-    const r5 = refs.map((x) => ({ ...x, campanhas: 5 }));
-    const d = dilma();
-    const t = tipicasPorTipo(r5, { ...senadorMG, id_candidatura: 1 }, ps);              // sem a 1: fís 0,5 0,6 0,7 0,9; dig 0 0,2 0,3 0,4
-    const b = barraPecas(d.tipos, d.pecas, d.total, t);
-    expect(b.tipos.map((x) => x.grupo)).toEqual([FIS, DIG]);
-    expect(b.tipos[0].tipica).toBeCloseTo(0.65, 12);
-    expect(b.tipos[1].tipica).toBeCloseTo(0.25, 12);
-    expect(b.tipos.map((x) => x.pctTipica)).toEqual(["65%", "25%"]);
-    expect([t[FIS]?.semAPropria, t[FIS]?.campanhas]).toEqual([true, 4]);
-    expect(t[AV]?.mediana).toBeCloseTo(0.1, 12);                                         // audiovisual: 0 0,1 0,1 0,2
-    expect(legendaTipica(b, t, senadorMG)).toBe("Típica entre as outras 4 campanhas a senador em Minas Gerais em 2018, em cada tipo. "
-      + "Cada barra vai de 0 a 100% da propaganda.");
-    const semExcluir = tipicasPorTipo(r5, { ...senadorMG, id_candidatura: 99 }, ps);      // ausente de "parcelas": o grupo inteiro
-    expect(barraPecas(d.tipos, d.pecas, d.total, semExcluir).tipos.map((x) => x.tipica)).toEqual([0.67, 0.17]);
-    expect(legendaTipica(barraPecas(d.tipos, d.pecas, d.total, semExcluir), semExcluir, senadorMG)).toMatch(/^Típica entre as 5 campanhas a senador/);
-  });
-  it("grupo grande: 'Típica das campanhas a …'; presidente sem estado", () => {
-    const d = dilma();
-    const t = tipicasPorTipo(refs.map((x) => ({ ...x, campanhas: 30 })), senadorMG);
-    expect(legendaTipica(barraPecas(d.tipos, d.pecas, d.total, t), t, senadorMG))
-      .toBe("Típica das campanhas a senador em Minas Gerais em 2018, em cada tipo. Cada barra vai de 0 a 100% da propaganda.");
-    const p = { id_cargo: 1, cargo: "Presidente", ano: 2022, uf: null };
-    const tp = tipicasPorTipo(refs.map((x) => ({ ...x, id_cargo: 1, ano: 2022, uf: "BR", campanhas: 11 })), p);
-    expect(legendaTipica(barraPecas(d.tipos, d.pecas, d.total, tp), tp, p))
-      .toBe("Típica entre as 11 campanhas a presidente em 2022, em cada tipo. Cada barra vai de 0 a 100% da propaganda.");
-  });
-  it("sem referência: sem traço, sem 'típica X%' e sem legenda", () => {
-    const d = dilma();
-    for (const t of [tipicasPorTipo(null, senadorMG), tipicasPorTipo([ref({ uf: "RJ" })], senadorMG), {}]) {
-      const b = barraPecas(d.tipos, d.pecas, d.total, t);
-      expect(linhas(b)).toEqual([[FIS, null, null], [DIG, null, null]]);
-      expect(legendaTipica(b, t, senadorMG)).toBeNull();
-    }
-  });
-  it("menos de 3 outras campanhas: nenhuma linha tem traço", () => {
-    const ps: LinhaParcelas[] = [0.84, 0.5, 0.6].map((f, i) => ({
-      id_candidatura: i + 1, ano: 2018, id_cargo: 5, cargo: "Senador", uf: "MG", propaganda_fisica: f, propaganda_audiovisual: 0, propaganda_digital: 1 - f }));
-    const d = dilma();
-    const t = tipicasPorTipo(refs.map((x) => ({ ...x, campanhas: 3 })), { ...senadorMG, id_candidatura: 1 }, ps);
-    const b = barraPecas(d.tipos, d.pecas, d.total, t);
-    expect(linhas(b)).toEqual([[FIS, null, null], [DIG, null, null]]);
-    expect(legendaTipica(b, t, senadorMG)).toBeNull();
-    expect(tipicasPorTipo(refs.map((x) => ({ ...x, campanhas: 2 })), senadorMG)).toEqual({ [FIS]: null, [AV]: null, [DIG]: null });
-  });
-});
-
-describe("comparacao: tamanho do grupo", () => {
-  const frase = (campanhas: number) => fraseComparacao([ref({ campanhas })], senadorMG, dilma().tipos);
-  it("30 ou mais: sem número; de 3 a 29: 'Típica entre as N campanhas'; menos de 3: nada", () => {
-    expect([LIMIAR_GRUPO_PEQUENO, LIMIAR_GRUPO_MINIMO]).toEqual([30, 3]);
-    expect(frase(30)).toBe("Típica campanha a senador em Minas Gerais em 2018: 68% em impresso e de rua; esta: 84%.");
-    expect(frase(29)).toBe("Típica entre as 29 campanhas a senador em Minas Gerais em 2018: 68% em impresso e de rua; esta: 84%.");
-    expect(frase(3)).toBe("Típica entre as 3 campanhas a senador em Minas Gerais em 2018: 68% em impresso e de rua; esta: 84%.");
-    expect(frase(2)).toBeNull();
-    expect(comparacao([ref({ campanhas: 2 })], senadorMG, dilma().tipos, true)).toBeNull();
-    expect(comparacao([ref({ campanhas: 2 })], senadorMG, dilma().tipos, false)).toBeNull();
-    expect(fraseComparacao(r(1).map((x) => ({ ...x, campanhas: 2 })), vereadorMG, vereador().tipos)).toBeNull();   // nem "Como a maioria…"
-    expect(fraseComparacao(r(1).map((x) => ({ ...x, campanhas: 3 })), vereadorMG, vereador().tipos))
-      .toBe("Como a maioria dos candidatos a vereador em Minas Gerais em 2024.");                               // quase total não muda
-    expect(frase(1_234)).toMatch(/^Típica campanha a senador/);
-  });
-  it("Lula 2022 com os números do MotherDuck (43,1%, 11 campanhas): presidente sem estado; o mesmo valor no traço e no aria-label", () => {
-    const lula = caso([peca("rádio/TV", [[AV, 3_789_900_000]]), peca("jingle", [[AV, 123_880_000]]), peca("Google", [[DIG, 2_518_993_688]]),
-      peca("site", [[DIG, 37_500_000]]), peca("adesivo", [[FIS, 1_322_877_220]]), peca("impressos", [[FIS, 1_289_222_838]], g)]);
-    const p = { id_cargo: 1, cargo: "Presidente", ano: 2022, uf: null };
-    const refs = [ref({ id_cargo: 1, ano: 2022, uf: "BR", grupo: AV, mediana: 0.43085, campanhas: 11 })];
-    expect(comparacao(refs, p, lula.tipos, true)).toBeNull();                              // com o gráfico, a típica fica nas linhas
-    const t = tipicasPorTipo(refs, p);
-    const b = barraPecas(lula.tipos, lula.pecas, lula.total, t);
-    expect(b.tipos.map((x) => [x.grupo, x.pct, x.pctTipica])).toEqual([[AV, "43%", "43%"], [FIS, "29%", null], [DIG, "28%", null]]);
-    expect(descricaoBarra(b)).toMatch(/^Rádio, TV e vídeo: esta 43%, típica 43%; /);
-    expect(legendaTipica(b, t, p)).toBe("Típica entre as 11 campanhas a presidente em 2022, em cada tipo. Cada barra vai de 0 a 100% da propaganda.");
-  });
-});
-
 describe("mediana", () => {
   it("como a median() do DuckDB: ímpar, o do meio; par, a média dos dois do meio", () => {
     expect([mediana([3, 1, 2]), mediana([4, 1, 3, 2]), mediana([0.5]), mediana([])]).toEqual([2, 2.5, 0.5, null]);
@@ -357,8 +149,6 @@ describe("tipica: sem a própria campanha nos grupos pequenos", () => {
     const t = tipica(refDe(ps), dilma1, FIS, ps);
     expect([t?.campanhas, t?.semAPropria]).toEqual([4, true]);
     expect(t?.mediana).toBeCloseTo(0.65, 12);
-    expect(fraseComparacao(refDe(ps), dilma1, dilma().tipos, ps))
-      .toBe("Típica entre as outras 4 campanhas a senador em Minas Gerais em 2018: 65% em impresso e de rua; esta: 84%.");
   });
   it("número ímpar de outras campanhas: a do meio", () => {
     const ps = parcelas([0.9, 0.2, 0.6, 0.4]);                           // sem a 1: 0,2 0,4 0,6
@@ -367,14 +157,12 @@ describe("tipica: sem a própria campanha nos grupos pequenos", () => {
   it("campanha ausente de 'parcelas': a referencia com o grupo inteiro, como antes", () => {
     const ps = parcelas([0.9, 0.5, 0.6, 0.7, 0.8]);
     expect(tipica(refDe(ps), { ...senadorMG, id_candidatura: 99 }, FIS, ps)).toEqual({ mediana: 0.7, campanhas: 5, semAPropria: false });
-    expect(fraseComparacao(refDe(ps), { ...senadorMG, id_candidatura: 99 }, dilma().tipos, ps)).toMatch(/^Típica entre as 5 campanhas a senador/);
     expect(tipica(refDe(ps), senadorMG, FIS, ps)?.semAPropria).toBe(false);                     // sem id: idem
   });
   it("limite: 3 outras campanhas comparam; 2 não (nem marca, nem frase)", () => {
     const quatro = parcelas([0.9, 0.2, 0.6, 0.4]), tres = parcelas([0.9, 0.2, 0.6]);
     expect(tipica(refDe(quatro), dilma1, FIS, quatro)?.campanhas).toBe(3);
     expect(tipica(refDe(tres), dilma1, FIS, tres)).toBeNull();
-    expect(comparacao(refDe(tres), dilma1, dilma().tipos, false, tres)).toBeNull();
     expect(tipica(refDe(tres), { ...senadorMG, id_candidatura: 99 }, FIS, tres)?.campanhas).toBe(3);   // ausente: grupo inteiro
   });
   it("grupos de 30 ou mais ficam com a referencia, mesmo com a campanha em 'parcelas'", () => {
@@ -382,17 +170,11 @@ describe("tipica: sem a própria campanha nos grupos pequenos", () => {
     expect(tipica(refDe(ps), dilma1, FIS, ps)).toEqual({ mediana: 0.7, campanhas: 30, semAPropria: false });
     expect([grupoPequeno(refDe(ps), senadorMG), grupoPequeno(refDe(ps.slice(1)), senadorMG), grupoPequeno(null, senadorMG)]).toEqual([false, true, false]);
   });
-  it("presidente sem estado; o traço e o aria-label com o mesmo valor", () => {
+  it("presidente: o grupo é o país (BR), sem a própria campanha", () => {
     const p = { id_cargo: 1, cargo: "Presidente", ano: 2022, uf: null, id_candidatura: 1 };
     const ps = parcelas([0.1, 0.3, 0.5, 0.2, 0.6], { ano: 2022, id_cargo: 1, cargo: "Presidente", uf: "BR" });
     const refs = [ref({ id_cargo: 1, ano: 2022, uf: "BR", grupo: FIS, mediana: 0.3, campanhas: 5 })];
-    const c = caso([peca("santinho", [[FIS, 60]]), peca("site", [[DIG, 40]])]);
-    const t = tipicasPorTipo(refs, p, ps);                               // sem a 1: 0,2 0,3 0,5 0,6 -> 0,4
-    const b = barraPecas(c.tipos, c.pecas, c.total, t);
-    expect(b.tipos[0].tipica).toBeCloseTo(0.4, 12);
-    expect(descricaoBarra(b)).toBe("Impresso e de rua: esta 60%, típica 40%; santinho 60%. Internet: esta 40%; site 40%.");
-    expect(legendaTipica(b, t, p)).toBe("Típica entre as outras 4 campanhas a presidente em 2022, em cada tipo. Cada barra vai de 0 a 100% da propaganda.");
-    expect(fraseComparacao(refs, p, c.tipos, ps)).toBe("Típica entre as outras 4 campanhas a presidente em 2022: 40% em impresso e de rua; esta: 60%.");
+    expect(tipicasPorTipo(refs, p, ps)[FIS]?.mediana).toBeCloseTo(0.4, 12);   // sem a 1: 0,2 0,3 0,5 0,6
   });
   it("o limite de grupo pequeno é o mesmo na q9.sql e na lib", () => {
     const sql = readFileSync(new URL("../../api/app/analises/q9.sql", import.meta.url), "utf-8");
@@ -412,48 +194,6 @@ describe("temDespesaDupla", () => {
     const c = caso([peca("santinho", [[FIS, 60]], { despesas: 2 }), peca("adesivo", [[FIS, 40]], { despesas: 3 })],
       { categorias: [{ origem: "Publicidade por materiais impressos", grupo: FIS, lancamentos: 5, centavos: 100 }] });
     expect(temDespesaDupla(tabelaPecas(c.tipos, c.pecas, c.total))).toBe(false);
-  });
-});
-
-describe("comparacao (texto no topo)", () => {
-  it("com o gráfico e referência: nenhum texto (a típica fica nas linhas)", () => {
-    expect(comparacao([ref({ grupo: DIG, mediana: 0.1 }), ref({})], senadorMG, dilma().tipos, true)).toBeNull();
-  });
-  it("padrão quase total: 'Como a maioria…', com ou sem o gráfico", () => {
-    const c = caso([peca("santinho", [[FIS, 90]]), peca("adesivo", [[FIS, 10]])]);
-    expect(comparacao(r(1), vereadorMG, c.tipos, true)).toBe("Como a maioria dos candidatos a vereador em Minas Gerais em 2024.");
-    expect(comparacao(r(1), vereadorMG, vereador().tipos, false)).toBe("Como a maioria dos candidatos a vereador em Minas Gerais em 2024.");
-  });
-  it("sem o gráfico (um tipo e uma peça): a frase de comparação, em texto", () => {
-    expect(comparacao(r(0.68), vereadorMG, vereador().tipos, false))
-      .toBe("Típica campanha a vereador em Minas Gerais em 2024: 68% em impresso e de rua; esta: 100%.");
-  });
-  it("sem referência: nenhum texto", () => {
-    expect(comparacao(null, senadorMG, dilma().tipos, false)).toBeNull();
-    expect(comparacao([ref({ uf: "RJ" })], senadorMG, dilma().tipos, false)).toBeNull();
-  });
-});
-
-describe("linhaNada com a típica", () => {
-  const nada = (c: Caso, refs: LinhaReferencia[] | null, quem = senadorMG) => sp(linhaNada(c.tipos, c.total, c.pecas, tipicasPorTipo(refs, quem)));
-  it("um tipo zerado com típica acima de zero: 'onde a típica põe X%'", () => {
-    expect(nada(dilma(), [ref({ grupo: AV, mediana: 0.09 })])).toBe("Nada em rádio, TV e vídeo, onde a típica põe 9%.");
-  });
-  it("dois tipos zerados: entre parênteses, com 'nem'; o que tem típica 0% fica sem ela", () => {
-    const refs = (av: number, dig: number) => [ref({ id_cargo: 13, ano: 2024, grupo: AV, mediana: av, campanhas: 500 }),
-      ref({ id_cargo: 13, ano: 2024, grupo: DIG, mediana: dig, campanhas: 500 })];
-    expect(nada(vereador(), refs(0.09, 0.06), vereadorMG)).toBe("Nada em rádio, TV e vídeo (a típica põe 9%), nem na internet (a típica põe 6%).");
-    expect(nada(vereador(), refs(0, 0.06), vereadorMG)).toBe("Nada em rádio, TV e vídeo, nem na internet (a típica põe 6%).");
-    expect(nada(vereador(), refs(0, 0), vereadorMG)).toBe("Nada em rádio, TV e vídeo, nem na internet.");
-  });
-  it("típica 0% ou sem referência: como antes", () => {
-    expect(nada(dilma(), [ref({ grupo: AV, mediana: 0 })])).toBe("Nada em rádio, TV e vídeo.");
-    expect(nada(dilma(), null)).toBe("Nada em rádio, TV e vídeo.");
-    expect(nada(dilma(), [ref({ grupo: AV, mediana: 0.09, campanhas: 2 })])).toBe("Nada em rádio, TV e vídeo.");   // grupo pequeno demais
-  });
-  it("com o genérico acima de 30%, a frase do genérico continua depois", () => {
-    const c = caso([peca("impressos", [[FIS, 40_000]], g), peca("santinho", [[FIS, 60_000]]), peca("site", [[DIG, 1]])]);
-    expect(nada(c, [ref({ grupo: AV, mediana: 0.2 })])).toBe("Nada em rádio, TV e vídeo, onde a típica põe 20%. R$ 40 de cada R$ 100 não dizem a peça.");
   });
 });
 
@@ -524,56 +264,10 @@ describe("tabelaCategorias e totalTabela", () => {
   });
 });
 
-describe("Dilma 2018 de ponta a ponta", () => {
-  it("manchete, R$ 444 mil, 11%; impresso 84% com típica 67%, internet 16%, sem linha de rádio, TV e vídeo", () => {
-    const d = dilma();
-    const t = tipicasPorTipo([ref({ mediana: 0.67 }), ref({ grupo: DIG, mediana: 0.17 }), ref({ grupo: AV, mediana: 0 })], senadorMG);
-    const b = barraPecas(d.tipos, d.pecas, d.total, t);
-    expect({
-      manchete: manchete(d), numeros: numerosDestaque(d.tipos, d.total, d.despesas), nada: linhaNada(d.tipos, d.total, d.pecas, t),
-      linhas: b.tipos.map((x) => [x.rotulo, x.pct, x.pctTipica, x.segmentos.map((s) => `${s.rotulo} ${s.pct}`)]),
-      grafico: mostrarBarra(b), texto: comparacao([ref({ mediana: 0.67 })], senadorMG, d.tipos, mostrarBarra(b)), nuvem: mostrarNuvem(d.pecas),
-    }).toEqual({
-      manchete: "Adesivos, panfletos e santinhos.", numeros: { total: "R$ 444 mil", parte: "11%", grupo: FIS },
-      nada: "Nada em rádio, TV e vídeo.",
-      linhas: [["Impresso e de rua", "84%", "67%", ["adesivo 32%", "panfleto 22%", "santinho 20%", "bóton 9%", "outras 1%"]],
-        ["Internet", "16%", "17%", ["Facebook 16%"]]],
-      grafico: true, texto: null, nuvem: true,
-    });
-  });
-});
-
 describe("mostrarNuvem", () => {
   it("só com 4 ou mais peças específicas", () => {
     const tres = [peca("adesivo", [[FIS, 1]]), peca("santinho", [[FIS, 1]]), peca("bandeira", [[FIS, 1]]), peca("impressos", [[FIS, 9]], g)];
     expect(mostrarNuvem(tres)).toBe(false);
     expect(mostrarNuvem([...tres, peca("panfleto", [[FIS, 1]])])).toBe(true);
-  });
-});
-
-describe("fraseComparacao", () => {
-  it("estado por extenso, pelo tipo dominante desta campanha", () => {
-    const c = { id_cargo: 5, cargo: "Senador", ano: 2018, uf: "MG" };
-    expect(fraseComparacao([ref({ grupo: DIG, mediana: 0.1 }), ref({})], c, dilma().tipos))
-      .toBe("Típica entre as 12 campanhas a senador em Minas Gerais em 2018: 68% em impresso e de rua; esta: 84%.");
-    expect(fraseComparacao([ref({ id_cargo: 3, uf: "RJ", grupo: AV, mediana: 0.49 })], { id_cargo: 3, cargo: "Governador", ano: 2018, uf: "RJ" }, governador().tipos))
-      .toBe("Típica entre as 12 campanhas a governador no Rio de Janeiro em 2018: 49% em rádio, TV e vídeo; esta: 68%.");
-    expect(fraseComparacao([ref({ uf: "RJ" })], c, dilma().tipos)).toBeNull();
-    expect(fraseComparacao(null, c, dilma().tipos)).toBeNull();
-  });
-  it("padrão quase total (≥ 95% na típica e nesta): 'Como a maioria…'; abaixo disso, a frase de sempre", () => {
-    const v = { id_cargo: 13, cargo: "Vereador", ano: 2024, uf: "MG" };
-    const r = (mediana: number) => [ref({ id_cargo: 13, ano: 2024, mediana, campanhas: 29_929 })];
-    expect(fraseComparacao(r(1), v, vereador().tipos)).toBe("Como a maioria dos candidatos a vereador em Minas Gerais em 2024.");
-    expect(fraseComparacao(r(0.95), v, vereador().tipos)).toBe("Como a maioria dos candidatos a vereador em Minas Gerais em 2024.");
-    expect(fraseComparacao(r(0.94), v, vereador().tipos)).toBe("Típica campanha a vereador em Minas Gerais em 2024: 94% em impresso e de rua; esta: 100%.");
-    const quase = caso([peca("santinho", [[FIS, 94]]), peca("site", [[DIG, 6]])]).tipos;      // esta: 94%
-    expect(fraseComparacao(r(1), v, quase)).toBe("Típica campanha a vereador em Minas Gerais em 2024: 100% em impresso e de rua; esta: 94%.");
-  });
-  it("presidente: sem estado", () => {
-    const p = { id_cargo: 1, cargo: "Presidente", ano: 2022, uf: null };
-    expect(fraseComparacao([ref({ id_cargo: 1, ano: 2022, uf: "BR", grupo: AV, mediana: 0.31 })], p, governador().tipos))
-      .toBe("Típica entre as 12 campanhas a presidente em 2022: 31% em rádio, TV e vídeo; esta: 68%.");
-    expect(fraseComparacao([ref({ id_cargo: 1, ano: 2022, uf: "BR", mediana: 1 })], p, vereador().tipos)).toBe("Como a maioria dos candidatos a presidente em 2022.");
   });
 });
