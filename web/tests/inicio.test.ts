@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  curvaCarreira, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, ultimoAnoCompleto, preencher, custosRecentes, deCada100, degrauDe, escadaPatrimonio, vitoriasPorPosicao, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
-  instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, pontoEm, indicadorXAbstencao, serieLegendaP5, barrasLegenda, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, secaoAtiva, CARGO_P5, seriesPorPorte, contrastePorte, eixoAbstencao, cartaoEleitores, paresCrescimento, quaseIgual, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, estreantesPorAno,
+  destinoDoMandato, recordeReeleicao, exclusoesDoCiclo, extremosCarreira, listaCargos, camarasXPopulacao, vezes, custoPorVaga, faltando, percentil, custoPorPorte, contrastePortes, custoPorEstado, sempreCaindo, quintosDoAno, ultimoAnoDo, anosDe, ultimoAnoCompleto, preencher, custosRecentes, deCada100, degrauDe, escadaPatrimonio, vitoriasPorPosicao, fmtScore, fundosPorGrupo, idadeDoEleitorado, idadeXVotados,
+  instrucaoComparada, ladoProporcional, legendaPorAno, lerRelacao, maioresRestos, ORDEM_SECOES, indicadorXAbstencao, serieLegendaP5, barrasLegenda, destaqueLegenda, exclusoesPorAno, listaSinalizados, fatiasLegenda, maiorFatia, secaoAtiva, CARGO_P5, seriesPorPorte, contrastePorte, eixoAbstencao, cartaoEleitores, paresCrescimento, quaseIgual, abstencaoPorEstado, distanciaEstados, custoNoTempo, sucessoPorFaixa, estreantesPorAno,
   renovacaoDaCasa, resumoAbstencao, serieAbstencaoSeis, TECLAS, tipicosDoCargo, vezesTopoBase, viesProporcionais,
   mediaVies, faixasDoCargo, trocaDeFaixas, listaFaixas, cargosNoAno, anosCargosP7, type LinhaPartidoQ7,
   serieEleitoradoP6, tabelaCorrelacaoP6, idadeOuLugar, anosIdadeOuLugar, leituraIdadeLugar, emPontos, movimentoVies,
   type LinhaQuintoQ6, type LinhaEstadoQ6,
   propagandaDoCargo, serieDoCargo, segmentosBarra, tipicaDoCargo, lerPecas, mancheteP9, inclinacaoPropaganda, textosSerieP9,
   type LinhaTipicaPropaganda, type PecaPropaganda, type PropagandaCargo,
-  type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaPosicao, type LinhaFontes, type LinhaMedianaQ8, type LinhaPermanencia, type LinhaPropaganda,
+  type LinhaSucessoQ8, type LinhaCusto, type LinhaDecil, type LinhaPosicao, type LinhaFontes, type LinhaMedianaQ8, type LinhaDestinoQ10, type LinhaExtremoQ10, type LinhaPropaganda,
 } from "../src/lib/inicio";
 import type { LinhaParticipacao, LinhaIndicador } from "../src/lib/abstencao";
 import type { LinhaEleitoresAdultos, LinhaExemploEleitores, LinhaPorte, SeriePorte, LinhaPartidoLeg, LinhaSerieLeg } from "../src/lib/inicio";
@@ -568,16 +568,43 @@ describe("renovacaoDaCasa", () => {
   });
 });
 
-const pm = (o: Partial<LinhaPermanencia>): LinhaPermanencia => ({ turma: 2000, anos_desde_estreia: 0, estreou_eleito: true, n_turma: 10, ainda_candidato: 10, ainda_eleito: 10, ...o });
+const ds = (o: Partial<LinhaDestinoQ10>): LinhaDestinoQ10 => ({ cargo: "Prefeito", ano_mandato: 2020, ano_seguinte: 2024, destino: "reeleito", n: 1, ...o });
 
-describe("curvaCarreira e pontoEm", () => {
-  it("separa quem estreou eleito e soma os grupos", () => {
-    const r = curvaCarreira([pm({}), pm({ anos_desde_estreia: 10, ainda_candidato: 5, ainda_eleito: 2 }), pm({ estreou_eleito: false, ainda_eleito: 0 }), pm({ turma: 1998 })], 2000);
-    expect(r.nEleitos).toBe(10);
-    expect(r.eleitos).toEqual([{ anos: 0, candidato: 1, eleito: 1 }, { anos: 10, candidato: 0.5, eleito: 0.2 }]);
-    expect(r.naoEleitos).toEqual([{ anos: 0, candidato: 1, eleito: 0 }]);
-    expect(pontoEm(r.eleitos, 9)?.anos).toBe(10);
-    expect(pontoEm([], 9)).toBeNull();
+describe("destinoDoMandato e recordeReeleicao", () => {
+  const linhas = [
+    ds({ n: 6 }), ds({ destino: "perdeu_reeleicao", n: 1 }), ds({ destino: "outro_perdeu", n: 1 }), ds({ destino: "limite", n: 2 }),
+    ds({ ano_mandato: 2016, ano_seguinte: 2020, n: 1 }), ds({ ano_mandato: 2016, ano_seguinte: 2020, destino: "perdeu_reeleicao", n: 1 }),
+    ds({ ano_mandato: 2012, ano_seguinte: 2016, n: 1 }), ds({ ano_mandato: 2012, ano_seguinte: 2016, destino: "perdeu_reeleicao", n: 3 }),
+    ds({ cargo: "Vereador", n: 50 }),
+  ];
+  it("o ciclo mais recente do cargo, em grupos que somam 100, e a taxa de quem tentou a reeleição", () => {
+    const d = destinoDoMandato(linhas, "Prefeito")!;
+    expect(d).toMatchObject({ ano: 2020, seguinte: 2024, total: 10 });
+    expect(d.grupos.map((g) => [g.grupo, g.de100])).toEqual([["reeleito", 60], ["perdeu", 20], ["limite", 20]]);
+    expect(d.tentaram.map((x) => [x.ano, x.taxa])).toEqual([[2012, 0.25], [2016, 0.5], [2020, 6 / 7]]);
+    expect(recordeReeleicao(d.tentaram)).toBe("maior");
+  });
+  it("sem o cargo, null; com menos de 3 eleições, sem recorde", () => {
+    expect(destinoDoMandato(linhas, "Senador")).toBeNull();
+    expect(recordeReeleicao([{ taxa: 0.9 }, { taxa: 0.1 }])).toBeNull();
+    expect(recordeReeleicao([{ taxa: 0.5 }, { taxa: 0.9 }, { taxa: 0.7 }])).toBeNull();
+  });
+  it("as UFs fora do ciclo", () => {
+    const ex = [{ cargo: "Deputado federal", ano_mandato: 2022, ano_seguinte: 2026, uf: "AP", mandatos: 8 }];
+    expect(exclusoesDoCiclo(ex, "Deputado federal", 2022)).toEqual(["AP"]);
+    expect(exclusoesDoCiclo(ex, "Deputado federal", 2018)).toEqual([]);
+  });
+});
+
+describe("extremosCarreira e listaCargos", () => {
+  const x = (o: Partial<LinhaExtremoQ10>): LinhaExtremoQ10 => ({ tipo: "sem_vitoria", id_candidato: 1, nome: "JOSÉ DA SILVA", uf: "RJ", disputas: 2, mandatos: 0, estreia: 1998, ultimo_ano: 2002, cargos: "Vereador, Prefeito", ...o });
+  it("separa os dois extremos e monta a linha do tempo com os anos sem disputa", () => {
+    const r = extremosCarreira([x({}), x({ tipo: "recorde", id_candidato: 2, mandatos: 1 })],
+      [{ id_candidato: 1, ano: 1998, cargo: "Vereador", eleito: false }, { id_candidato: 2, ano: 2002, cargo: "Prefeito", eleito: true }], 1998, 2002);
+    expect(r.semVitoria[0]).toMatchObject({ id: 1, nome: "José da Silva", cargos: ["Vereador", "Prefeito"] });
+    expect(r.semVitoria[0].anos).toEqual([{ ano: 1998, cargo: "Vereador", eleito: false }, { ano: 2000, cargo: null, eleito: null }, { ano: 2002, cargo: null, eleito: null }]);
+    expect(r.recorde[0].anos[2]).toEqual({ ano: 2002, cargo: "Prefeito", eleito: true });
+    expect(listaCargos(["Vereador", "Deputado estadual", "Prefeito"])).toBe("vereador, deputado estadual e prefeito");
   });
 });
 
@@ -590,6 +617,28 @@ describe("instrucaoComparada", () => {
     expect(r.populacao).toEqual([0.75, 0, 0, 0.25]);
     expect(r.nEleitos).toBe(2);
     expect(instrucaoComparada([], [], 2024)).toBeNull();
+    expect(instrucaoComparada(
+      [{ ano: 2024, cargo: "Vereador", uf: "MG", cod_ibge: "1", nivel: 4, eleitos: 1 }, { ano: 2024, cargo: "Prefeito", uf: "MG", cod_ibge: "1", nivel: 3, eleitos: 1 }],
+      [{ uf: "MG", cod_ibge: "1", nivel: 4, populacao: 1 }], 2024, "Prefeito")!.eleitos).toEqual([0, 0, 1, 0]);
+    expect(instrucaoComparada([{ ano: 2022, cargo: "Deputado federal", uf: "MG", nivel: 4, eleitos: 3 }, { ano: 2022, cargo: "Deputado federal", uf: "RJ", nivel: 2, eleitos: 1 }],
+      [{ uf: "MG", cod_ibge: "1", nivel: 4, populacao: 1 }], 2022, "Deputado federal")!.eleitos).toEqual([0, 0.25, 0, 0.75]);
+    expect(vezes(0.55, 0.16)).toBe("3,4");
+    expect(vezes(1, 0)).toBeNull();
+  });
+});
+
+describe("camarasXPopulacao", () => {
+  const ei = (cod_ibge: string, nivel: number, eleitos: number, cargo = "Vereador") => ({ ano: 2024, cargo, uf: "PE", cod_ibge, nivel, eleitos });
+  const po = (cod_ibge: string, nivel: number, populacao: number) => ({ uf: "PE", cod_ibge, nivel, populacao });
+  it("conta as câmaras acima da população e escolhe a maior distância entre as cidades grandes o bastante", () => {
+    const r = camarasXPopulacao(
+      [ei("1", 4, 6), ei("1", 3, 3), ei("2", 3, 9), ei("3", 4, 9), ei("1", 4, 1, "Prefeito")],
+      [po("1", 4, 400), po("1", 1, 9600), po("2", 4, 1000), po("2", 1, 9000), po("3", 4, 10), po("3", 1, 990)],
+      [{ id_municipio: 7, cod_ibge: "1", nome: "BETÂNIA", uf: "PE" }], 2024)!;
+    expect(r).toMatchObject({ cidades: 3, camaraMaior: 2, semSuperior: 1 });
+    expect(r.exemplo).toMatchObject({ nome: "Betânia", id_municipio: 7, vereadores: 9, comSuperior: 6, adultos: 10000 });
+    expect(r.exemplo!.partePopulacao).toBeCloseTo(0.04);
+    expect(camarasXPopulacao([], [], [], 2024)).toBeNull();
   });
 });
 

@@ -4,6 +4,8 @@
 
 /** Tabela `eleitos` de q4: ano x cargo (prefeito, vereador) x município x nível. */
 export interface LinhaEleitosInstrucao { ano: number; cargo: string; uf: string; cod_ibge: string; nivel: number; eleitos: number }
+/** Tabela `eleitos_estado` de q4: deputados eleitos em 2022 por UF e nível (sem município); serve onde serve `eleitos`. */
+export type LinhaEleitosEstado = Omit<LinhaEleitosInstrucao, "cod_ibge"> & { cod_ibge?: string };
 /** Tabela `prefeitos` de q4: o prefeito eleito de cada município; nivel nulo = não informou. */
 export interface LinhaPrefeito { ano: number; uf: string; cod_ibge: string; nome_urna: string | null; nivel: number | null }
 /** Tabela `populacao` de q4: pessoas de 18 anos ou mais por município e nível, no Censo 2022. */
@@ -49,7 +51,7 @@ function perfil<T extends { nivel: number }>(linhas: T[], valor: (l: T) => numbe
 export interface Lugar { uf?: string; ibge?: string }
 
 /** Eleitos do ano no lugar (sem lugar, os seis estados), por nível; com cargo, só os dele. */
-export function perfilEleitos(linhas: LinhaEleitosInstrucao[], { ano, uf, ibge, cargo }: Lugar & { ano: number; cargo?: string }): Perfil {
+export function perfilEleitos(linhas: LinhaEleitosEstado[], { ano, uf, ibge, cargo }: Lugar & { ano: number; cargo?: string }): Perfil {
   return perfil(linhas.filter((l) => l.ano === ano && (!uf || l.uf === uf) && (!ibge || l.cod_ibge === ibge) && (!cargo || l.cargo === cargo)), (l) => l.eleitos);
 }
 
