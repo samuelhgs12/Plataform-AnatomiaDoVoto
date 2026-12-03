@@ -1,0 +1,54 @@
+# Segredos (os .env.example vão para o Git)
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+coverage/
+
+# Banco local (o padrão é o MotherDuck)
+*.duckdb
+*.duckdb.wal
+data/
+# ...exceto os JSONs das análises agregadas, que são versionados (decisão 4 de docs/DECISOES.md)
+!web/public/data/
+
+# Editor / sistema
+.vscode/
+.idea/
+.DS_Store
+
+# Artefatos locais do Graphify e Claude Code
+graphify-out/
+.graphify_analysis.json
+.claude/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+
+# saída da skill design-taste-frontend (capturas e relatório do inspetor)
+/.taste-skill/
+
+# Downloads do pipeline (dados abertos do TSE)
+pipeline/.cache/
